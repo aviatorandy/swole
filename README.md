@@ -3,8 +3,9 @@
 A single-file workout planner and logger built around 11 muscle groups (shoulders, chest, back, biceps, triceps, forearms, abs, glutes, quads, hamstrings, calves).
 
 - **This week**: hard sets per group against a 10–20 set weekly zone, plus how often each group was trained.
-- **Next session**: built from the groups furthest behind, favouring ones hit fewer than twice this week.
-- **Train**: log weight, reps and reps in reserve, with last-time numbers, a progression hint and a rest timer.
+- **Your split**: pick 2–6 days, a goal (balanced, V-taper, legs) and up to 3 weak points. It builds full-body, upper/lower or push/pull/legs days that hit every group at least twice a week, capped near 28 sets a session.
+- **Catch-up session**: built from the groups furthest behind this week.
+- **Train**: log weight, reps and reps in reserve. Tap ✓ after a set to log it and start the rest timer (3:00 heavy compounds, 2:00 moderate, 1:30 isolation; +0:30 button, beep and vibrate at zero).
 - **The science**: the research behind each rule.
 
 Open `index.html` in a browser. Outside claude.ai, data is saved in the browser's localStorage.

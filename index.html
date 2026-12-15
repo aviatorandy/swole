@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Swole workout planner</title>
-<meta name="claude:search" content="A workout planner and logger built around eleven muscle groups for an aesthetic physique. It counts hard sets per muscle each week against a research-based 10 to 20 set target, builds the next session from whatever is behind, and logs weight, reps and reps in reserve with a rest timer. Dark header, coverage bars per muscle, like a strength training app or hypertrophy tracker.">
+<meta name="claude:search" content="A workout planner and logger built around eleven muscle groups for an aesthetic physique. It counts hard sets per muscle each week against a research-based 10 to 20 set target, builds a 2 to 6 day split (full body, upper/lower, push/pull/legs) from your goal and weak points, and logs weight, reps and reps in reserve with an automatic rest timer. Dark header, coverage bars per muscle, like a strength training app or hypertrophy tracker.">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@600;700&family=Barlow:wght@400;500;600&display=swap">
 <style>
@@ -90,6 +90,18 @@ select,input{min-height:44px;border:1px solid var(--line);border-radius:8px;back
 label{display:block;font-size:14px;color:var(--mute)}
 label input,label select{margin-top:4px}
 .empty{padding:20px;border:2px dashed var(--line);border-radius:12px;text-align:center}
+.chips{display:flex;flex-wrap:wrap;gap:6px;margin:10px 0}
+.chip{border-radius:99px;font-weight:500;padding:0 14px}
+.chip[aria-pressed=true]{background:var(--ink);color:var(--bg);border-color:var(--ink)}
+.days{list-style:none;padding:0;margin:16px 0 0;display:grid;gap:8px}
+.days button{width:100%;text-align:start;display:grid;gap:2px;padding:10px 12px;height:auto}
+.days span{font-weight:400;color:var(--mute);font-size:14px}
+.days em{font-style:normal;font-size:13px;color:var(--acc);font-weight:600}
+.days .done button{opacity:.6}
+.days .sel button{border:2px solid var(--ink)}
+.sets button.ck{width:44px;padding:0;font-size:20px}
+.sets button.ck[aria-pressed=true]{background:var(--blue);border-color:var(--blue);color:#fff}
+.sets tr.ok input,.sets tr.ok select{background:var(--zone)}
 #msg{position:fixed;left:50%;bottom:84px;transform:translateX(-50%);background:var(--ink);color:var(--bg);padding:10px 16px;border-radius:8px;font-size:15px;opacity:0;pointer-events:none;transition:opacity .2s;max-width:90vw}
 #msg.on{opacity:1}
 @media(prefers-reduced-motion:reduce){#msg{transition:none}}
@@ -114,7 +126,7 @@ label input,label select{margin-top:4px}
  </div>
  <div class="grid">
   <div class="card"><div id="board"></div><div class="scale" aria-hidden="true"><div></div><div id="scale"></div><div></div></div></div>
-  <div class="card plan" id="plan"></div>
+  <div><div class="card" id="plan"></div><div class="card plan" id="next" style="margin-top:24px"></div></div>
  </div>
 </div></section>
 
@@ -133,7 +145,7 @@ label input,label select{margin-top:4px}
  <div class="sci">
   <div class="card"><div class="k">10–20 sets</div><h3>Weekly volume per muscle</h3><p>Growth rises with weekly hard sets, with diminishing returns past about 20. Default goal is 10 per group; raise it for groups that lag. With 11 groups that is about 4–5 sessions of 20–25 sets a week.</p><p class="src">Schoenfeld, Ogborn &amp; Krieger 2017, J Sports Sci; Pelland et al. 2024 meta-regression</p></div>
   <div class="card"><div class="k">½ credit</div><h3>Indirect sets count half</h3><p>A row also trains biceps; a press also trains triceps. Secondary muscles get half a set, so the board doesn't over- or under-count.</p><p class="src">Fractional counting method, Pelland et al. 2024</p></div>
-  <div class="card"><div class="k">2× a week</div><h3>Frequency</h3><p>Hitting a muscle at least twice a week beats once (the video says the same for calves). With volume matched the gap shrinks, so frequency is mainly a way to spread sets out. The planner favours groups trained fewer than twice.</p><p class="src">Schoenfeld, Ogborn &amp; Krieger 2016, Sports Med; Schoenfeld, Grgic &amp; Krieger 2019, J Sports Sci</p></div>
+  <div class="card"><div class="k">2× a week</div><h3>Frequency</h3><p>Hitting a muscle at least twice a week beats once (the video says the same for calves). With volume matched the gap shrinks, so frequency is mainly a way to spread sets out. Every split here (full body, upper/lower, push/pull/legs) trains each group at least twice.</p><p class="src">Schoenfeld, Ogborn &amp; Krieger 2016, Sports Med; Schoenfeld, Grgic &amp; Krieger 2019, J Sports Sci</p></div>
   <div class="card"><div class="k">0–3 RIR</div><h3>Effort</h3><p>A set counts as hard only if you stop 0–3 reps short of failure. Sets logged at 4+ reps in reserve don't count toward the board.</p><p class="src">Refalo et al. 2023, Sports Med; Robinson et al. 2024, Sports Med</p></div>
   <div class="card"><div class="k">5–30 reps</div><h3>Rep range</h3><p>Light and heavy loads build similar muscle when taken close to failure. Ranges here sit at 6–15 because that is the most time-efficient band.</p><p class="src">Schoenfeld et al. 2017, J Strength Cond Res</p></div>
   <div class="card"><div class="k">Long length</div><h3>Exercise choice</h3><p>Loading a muscle in its stretched position grows it more: overhead triceps extensions beat pushdowns (the long-head point in the video), seated leg curls beat lying ones. Exercises the video names are tagged "in the video".</p><p class="src">Maeo et al. 2023, Eur J Sport Sci; Maeo et al. 2021, Med Sci Sports Exerc</p></div>
@@ -148,7 +160,7 @@ label input,label select{margin-top:4px}
  <div class="card">
   <div class="form">
    <label>Weight unit<select id="unit"><option value="lb">Pounds (lb)</option><option value="kg">Kilograms (kg)</option></select></label>
-   <label>Weekly goal per group: <b id="goalV"></b> hard sets<input id="goal" type="range" min="6" max="20" step="1"></label>
+   <label>Base weekly goal per group: <b id="goalV"></b> hard sets<input id="goal" type="range" min="6" max="20" step="1"></label>
   </div>
   <h3 style="margin-top:22px">Muscle groups</h3>
   <p class="muted small">The 11 groups from the video. Rename any if you like.</p>
@@ -160,7 +172,7 @@ label input,label select{margin-top:4px}
 </div></section>
 </main>
 
-<div id="timer" hidden><div class="t" id="tT">0:00</div><div class="btns" style="margin:0"><button data-act="rest" data-s="90">1:30</button><button data-act="rest" data-s="120">2:00</button><button data-act="rest" data-s="180">3:00</button><button data-act="stopRest">Stop</button></div></div>
+<div id="timer" hidden><div class="t" id="tT">0:00</div><div class="btns" style="margin:0"><button data-act="rest" data-s="90">1:30</button><button data-act="rest" data-s="120">2:00</button><button data-act="rest" data-s="180">3:00</button><button data-act="addRest">+0:30</button><button data-act="stopRest">Stop</button></div></div>
 <div id="msg" role="status"></div>
 
 <script>
@@ -192,7 +204,7 @@ const fmtD=s=>pd(s).toLocaleDateString(undefined,{weekday:'short',month:'short',
 const r1=n=>Math.round(n*10)/10;
 const LS='swole.v2';
 
-let S={settings:{unit:'lb',goal:10,names:{},custom:[]},sessions:[],active:null,plan:null,pend:{sets:false,ids:[],del:[]}};
+let S={settings:{unit:'lb',goal:10,days:4,focus:'balanced',weak:[],names:{},custom:[]},sessions:[],active:null,plan:null,pend:{sets:false,ids:[],del:[]}};
 let db=null,base=null,saveT=null;
 const chain={};
 
@@ -268,8 +280,8 @@ function lastPerf(id){let best=null;for(const s of done()){const x=s.ex?.find(x=
 function forGroup(g){return allEx().filter(e=>e.map[g]===1).map((e,i)=>({e,i,u:lastUse(e.id)})).sort((a,b)=>(b.u>a.u)-(b.u<a.u)||a.i-b.i).map(o=>o.e)}
 
 function buildPlan(){
- const w=week(),rec=recovering(),goal=S.settings.goal;
- const c=G.map(([g])=>({g,rem:goal-w.sets[g],freq:w.days[g].size,rec:rec.has(g)})).filter(o=>o.rem>=1)
+ const w=week(),rec=recovering();
+ const c=G.map(([g])=>({g,rem:tgt(g)-w.sets[g],freq:w.days[g].size,rec:rec.has(g)})).filter(o=>o.rem>=1)
   .sort((a,b)=>(a.rec-b.rec)||((b.rem+(b.freq<2?3:0))-(a.rem+(a.freq<2?3:0))));
  const items=[];let tot=0;
  for(const o of c){if(items.length>=6||tot>=24)break;
@@ -279,23 +291,53 @@ function buildPlan(){
  return items;
 }
 
+const UP=['chest','back','sh','bi','tri','fore'],LO=['quad','ham','glute','calf','abs'],PUSH=['chest','sh','tri'],PULL=['back','bi','fore'],ALL=G.map(x=>x[0]);
+const SPLITS={2:[['Full body A',ALL],['Full body B',ALL]],3:[['Full body A',ALL],['Full body B',ALL],['Full body C',ALL]],4:[['Upper A',UP],['Lower A',LO],['Upper B',UP],['Lower B',LO]],5:[['Upper',UP],['Lower',LO],['Push',PUSH],['Pull',PULL],['Legs',LO]],6:[['Push A',PUSH],['Pull A',PULL],['Legs A',LO],['Push B',PUSH],['Pull B',PULL],['Legs B',LO]]};
+const WHY={2:'Two full-body days. Every group gets trained twice a week, with fewer sets each time.',3:'Three full-body days. Every group gets trained three times a week.',4:'Upper / lower, twice each. The standard way to train everything twice in 4 days.',5:'Upper, lower, then push, pull, legs. Every group twice in 5 days.',6:'Push, pull, legs, twice through. Every group twice, with shorter sessions.'};
+const FOCUS={balanced:'Balanced: all groups equal',upper:'V-taper: more upper body',lower:'More legs and glutes'};
+function goalFor(g){const t=S.settings;let v=t.goal;if(t.focus==='upper')v+=UP.includes(g)?3:-2;if(t.focus==='lower')v+=LO.includes(g)&&g!=='abs'?3:-2;if((t.weak||[]).includes(g))v+=4;return Math.max(6,Math.min(20,v))}
+function scale(){return Math.min(1,S.settings.days*26/ALL.reduce((a,g)=>a+goalFor(g),0))}
+function weekPlan(){const t={};split().forEach((d,i)=>dayPlan(i).items.forEach(it=>{t[it.g]=(t[it.g]||0)+it.picks.reduce((a,x)=>a+x.sets,0)}));return t}
+function tgt(g){return weekPlan()[g]||goalFor(g)}
+function split(){return SPLITS[S.settings.days]||SPLITS[4]}
+function dayPlan(i){const sp=split(),[name,gs]=sp[i],k=scale();
+ const ns=gs.map(g=>{const ds=sp.map((d,j)=>d[1].includes(g)?j:-1).filter(j=>j>=0);return Math.max(2,Math.min(8,Math.round(goalFor(g)*k/ds.length)))});
+ const tot=ns.reduce((a,b)=>a+b,0),f=tot>28?28/tot:1;
+ const items=gs.map((g,gi)=>{const ds=sp.map((d,j)=>d[1].includes(g)?j:-1).filter(j=>j>=0),v=ds.indexOf(i);
+  const n=Math.max(2,Math.round(ns[gi]*f));const o=allEx().filter(e=>e.map[g]===1);if(!o.length)return null;
+  let picks=n>=5?[{id:o[(2*v)%o.length].id,sets:Math.ceil(n/2)},{id:o[(2*v+1)%o.length].id,sets:Math.floor(n/2)}]:[{id:o[v%o.length].id,sets:n}];
+  if(picks.length===2&&picks[0].id===picks[1].id)picks=[{id:picks[0].id,sets:n}];
+  return{g,picks}}).filter(Boolean);
+ return{day:i,name,items}}
+function doneDays(){const w=week();return new Set(done().filter(s=>s.date>=w.ws&&s.date<=w.we&&s.split===S.settings.days&&s.day!=null).map(s=>s.day))}
+function nextDay(){const d=doneDays();for(let i=0;i<split().length;i++)if(!d.has(i))return i;return -1}
+const restFor=e=>e.lo<=6?180:e.lo<=8?120:90;
+
 /* render: week */
 function renderWeek(){
- const w=week(),goal=S.settings.goal,max=24;
- const on=G.filter(([g])=>w.sets[g]>=10).length,N=G.length;
+ const w=week(),max=24,N=G.length;
+ const on=G.filter(([g])=>w.sets[g]>=tgt(g)).length;
  const left=Math.round((pd(w.we)-pd(today()))/864e5)+1;
- $('#wkTitle').textContent=on===N?'All '+N+' groups in the growth zone':on+' of '+N+' groups in the growth zone';
- $('#wkSub').textContent=fmtD(w.ws)+' to '+fmtD(w.we)+' · '+w.n+' session'+(w.n===1?'':'s')+' · '+left+' day'+(left===1?'':'s')+' left. Shaded band is 10–20 hard sets; the dark line is your goal of '+goal+'.';
+ $('#wkTitle').textContent=on===N?'All '+N+' groups at target this week':on+' of '+N+' groups at target this week';
+ $('#wkSub').textContent=fmtD(w.ws)+' to '+fmtD(w.we)+' · '+w.n+' session'+(w.n===1?'':'s')+' · '+left+' day'+(left===1?'':'s')+' left. Shaded band is the 10–20 set growth zone; the dark line is each group’s target.';
  $('#wkBig').innerHTML=on+'<small> /'+N+'</small>';
- $('#board').innerHTML=G.map(([g])=>{const v=w.sets[g],f=w.days[g].size;const cls=v>20?'hi':v>=10?'ok':'';
-  return `<div class="row"><div class="nm">${esc(gName(g))}<small>${f}× this week</small></div><div class="track" role="img" aria-label="${esc(gName(g))}: ${r1(v)} of ${goal} sets"><div class="z" style="left:${10/max*100}%;width:${10/max*100}%"></div><div class="f ${cls}" style="width:${Math.min(v,max)/max*100}%"></div><div class="g" style="left:${goal/max*100}%"></div></div><div class="n">${r1(v)}<small> /${goal}</small></div></div>`}).join('');
+ $('#board').innerHTML=G.map(([g])=>{const v=w.sets[g],f=w.days[g].size,t=tgt(g);const cls=v>20?'hi':v>=t?'ok':'';
+  return `<div class="row"><div class="nm">${esc(gName(g))}<small>${f}× this week</small></div><div class="track" role="img" aria-label="${esc(gName(g))}: ${r1(v)} of ${t} sets"><div class="z" style="left:${10/max*100}%;width:${10/max*100}%"></div><div class="f ${cls}" style="width:${Math.min(v,max)/max*100}%"></div><div class="g" style="left:${t/max*100}%"></div></div><div class="n">${r1(v)}<small> /${t}</small></div></div>`}).join('');
  $('#scale').innerHTML=[0,5,10,15,20].map(n=>`<span style="left:${n/max*100}%">${n}</span>`).join('');
- const p=$('#plan');
- if(S.active){p.innerHTML=`<h2>Session in progress</h2><p class="muted">Started ${esc(fmtD(S.active.date))}. ${S.active.ex.length} exercises. Its sets already show on the board.</p><div class="btns"><a href="#train"><button class="pri" tabindex="-1">Back to it</button></a></div>`;return}
- if(!S.plan)S.plan=buildPlan();
- if(!S.plan.length){p.innerHTML=`<h2>Week covered</h2><p class="muted">Every group has reached your goal. Rest, or train a group you want to bring up; extra sets up to 20 still help.</p><div class="btns"><button data-act="blank">Start an empty session</button></div>`;return}
- const tot=S.plan.reduce((a,i)=>a+i.picks.reduce((b,x)=>b+x.sets,0),0);
- p.innerHTML=`<h2>Next session</h2><p class="muted small">Built from the groups furthest behind your goal, favouring any trained fewer than twice this week. ${tot} working sets.</p><ul>${S.plan.map((it,i)=>`<li><div class="grp">${esc(gName(it.g))} · behind by ${r1(S.settings.goal-w.sets[it.g])}${it.rec?' <span class="tag rec">trained in the last 2 days</span>':''}</div>${it.picks.map((x,j)=>{const e=exBy(x.id);return `<div>${esc(e?.name)} <span class="muted small">${x.sets} × ${e?.lo}–${e?.hi}${e?.v?' · in the video':''}</span></div><button class="ghost" data-act="swap" data-i="${i}" data-j="${j}" aria-label="Swap ${esc(e?.name)}">Swap</button>`}).join('')}</li>`).join('')}</ul><div class="btns"><button class="pri" data-act="start">Start this session</button><button data-act="replan">Rebuild</button><button data-act="blank">Empty session</button></div>`;
+ const sp=split(),dd=doneDays(),nx=nextDay(),wp=weekPlan(),pct=Math.round(100*ALL.reduce((a,g)=>a+(wp[g]||0),0)/ALL.reduce((a,g)=>a+goalFor(g),0)),wk=S.settings.weak||[];
+ if(!S.active&&!S.plan)S.plan=nx>=0?dayPlan(nx):{day:null,name:'Catch-up: whatever is behind',items:buildPlan()};
+ $('#plan').innerHTML=`<h2>Your ${sp.length}-day split</h2>
+ <div class="chips" role="group" aria-label="Days per week">${[2,3,4,5,6].map(n=>`<button class="chip" data-act="days" data-n="${n}" aria-pressed="${n===sp.length}">${n} days</button>`).join('')}</div>
+ <p class="muted small" style="margin:0">${WHY[sp.length]}${pct<95?' This split fits about '+pct+'% of your goal sets, keeping each session under about 28 sets. Fewer sets still build muscle, just more slowly; add a day to close the gap.':''}</p>
+ <label style="margin-top:14px">Goal<select id="focus">${Object.entries(FOCUS).map(([v,t])=>`<option value="${v}"${S.settings.focus===v?' selected':''}>${t}</option>`).join('')}</select></label>
+ <div class="small muted" style="margin-top:14px">Weak points: +4 sets a week each, up to 3</div>
+ <div class="chips">${G.map(([g])=>`<button class="chip" data-act="weak" data-k="${g}" aria-pressed="${wk.includes(g)}">${esc(gName(g))}</button>`).join('')}</div>
+ <ol class="days">${sp.map(([n,gs],i)=>`<li class="${dd.has(i)?'done':''}${!S.active&&S.plan?.day===i?' sel':''}"><button data-act="pick" data-i="${i}"><b>Day ${i+1} · ${esc(n)}</b><span>${gs.map(g=>esc(gName(g))).join(', ')}</span><em>${dd.has(i)?'Done this week':i===nx?'Up next':''}</em></button></li>`).join('')}</ol>`;
+ const p=$('#next');
+ if(S.active){p.innerHTML=`<h2>Session in progress</h2><p class="muted">${esc(S.active.name||'Session')}, started ${esc(fmtD(S.active.date))}. ${S.active.ex.length} exercises. Its sets already show on the board.</p><div class="btns"><a href="#train"><button class="pri" tabindex="-1">Back to it</button></a></div>`;return}
+ if(!S.plan.items.length){p.innerHTML=`<h2>Week covered</h2><p class="muted">Every group has reached its target. Rest, or pick a day above to train anyway.</p><div class="btns"><button data-act="blank">Start an empty session</button></div>`;return}
+ const tot=S.plan.items.reduce((a,i)=>a+i.picks.reduce((b,x)=>b+x.sets,0),0);
+ p.innerHTML=`<h2>${esc(S.plan.name)}</h2><p class="muted small">${tot} working sets, biggest muscles first. Tap Swap to change an exercise.</p><ul>${S.plan.items.map((it,i)=>`<li><div class="grp">${esc(gName(it.g))} · ${r1(w.sets[it.g])} of ${tgt(it.g)} sets this week${it.rec?' <span class="tag rec">trained in the last 2 days</span>':''}</div>${it.picks.map((x,j)=>{const e=exBy(x.id);return `<div>${esc(e?.name)} <span class="muted small">${x.sets} × ${e?.lo}–${e?.hi}${e?.v?' · in the video':''}</span></div><button class="ghost" data-act="swap" data-i="${i}" data-j="${j}" aria-label="Swap ${esc(e?.name)}">Swap</button>`}).join('')}</li>`).join('')}</ul><div class="btns"><button class="pri" data-act="start">Start this session</button><button data-act="replan">Catch-up instead</button><button data-act="blank">Empty session</button></div>`;
 }
 
 /* render: train */
@@ -305,20 +347,21 @@ function hint(e,lp){
  if(lp.sets.every(s=>+s.r>=e.hi))return 'Every set hit '+e.hi+'+ reps last time: add weight (about 2–5%) and build back up.';
  return 'Beat last time: same weight, one more rep on at least one set.';
 }
+function trSub(){const a=S.active;if(!a)return '';const c=credit(a),m=Math.max(0,Math.round((Date.now()-a.ts)/6e4));
+ return (a.name||'Session')+' · '+fmtD(a.date)+(a.date===today()?' · '+m+' min in':'')+' · counted so far: '+(G.filter(([g])=>c[g]>0).map(([g])=>gName(g)+' '+r1(c[g])).join(', ')||'nothing yet')}
 function renderTrain(){
  const a=S.active,el=$('#session'),u=S.settings.unit;
  $('#timer').hidden=!a;
  if(!a){$('#trSub').textContent='No session running.';el.innerHTML=`<div class="empty"><h2>Ready when you are</h2><p class="muted">Start the session the planner built, or an empty one and add exercises as you go.</p><div class="btns" style="justify-content:center"><a href="#week"><button class="pri" tabindex="-1">See the planned session</button></a><button data-act="blank">Empty session</button></div></div>`;return}
- const c=credit(a);const hit=G.filter(([g])=>c[g]>0).map(([g])=>gName(g)+' '+r1(c[g]));
- $('#trSub').textContent=fmtD(a.date)+' · counted so far: '+(hit.join(', ')||'nothing yet');
+ $('#trSub').textContent=trSub();
  el.innerHTML=a.ex.map((x,i)=>{const e=exBy(x.id)||{name:'Unknown exercise',map:{},lo:8,hi:12};const lp=lastPerf(x.id);
   return `<div class="card ex"><header><div><h3>${esc(e.name)}</h3><div class="meta">${Object.keys(e.map).map(g=>`<span class="tag">${esc(gName(g))}${e.map[g]<1?' ½':''}</span>`).join('')} ${e.lo}–${e.hi} reps · stop 0–3 short of failure${e.v?' · in the video':''}</div></div><button class="ghost" data-act="rmEx" data-i="${i}">Remove</button></header>
   ${lp?`<div class="meta">Last time (${esc(fmtD(lp.date))}): ${lp.sets.map(s=>esc(s.w||'–')+'×'+esc(s.r)).join(', ')}</div>`:''}
   <div class="hint">${esc(hint(e,lp))}</div>
   <table class="sets"><thead><tr><th>Set</th><th>${u}</th><th>Reps</th><th>RIR</th><th></th></tr></thead><tbody>
-  ${x.sets.map((s,j)=>{const p=lp?.sets[j]||lp?.sets[lp.sets.length-1];return `<tr><td>${j+1}</td><td><input inputmode="decimal" id="w-${i}-${j}" data-f="w" data-i="${i}" data-j="${j}" value="${esc(s.w)}" placeholder="${esc(p?.w||'')}" aria-label="Set ${j+1} weight"></td><td><input inputmode="numeric" id="r-${i}-${j}" data-f="r" data-i="${i}" data-j="${j}" value="${esc(s.r)}" placeholder="${esc(p?.r||e.lo+'–'+e.hi)}" aria-label="Set ${j+1} reps"></td><td><select id="q-${i}-${j}" data-f="rir" data-i="${i}" data-j="${j}" aria-label="Set ${j+1} reps in reserve">${['','0','1','2','3','4'].map(v=>`<option value="${v}"${String(s.rir)===v?' selected':''}>${v===''?'–':v==='4'?'4+':v}</option>`).join('')}</select></td><td><button class="ghost" data-act="rmSet" data-i="${i}" data-j="${j}" aria-label="Remove set ${j+1}">✕</button></td></tr>`}).join('')}
+  ${x.sets.map((s,j)=>{const p=lp?.sets[j]||lp?.sets[lp.sets.length-1];return `<tr class="${s.d?'ok':''}"><td>${j+1}</td><td><input inputmode="decimal" id="w-${i}-${j}" data-f="w" data-i="${i}" data-j="${j}" value="${esc(s.w)}" placeholder="${esc(p?.w||'')}" aria-label="Set ${j+1} weight"></td><td><input inputmode="numeric" id="r-${i}-${j}" data-f="r" data-i="${i}" data-j="${j}" value="${esc(s.r)}" placeholder="${esc(p?.r||e.lo+'–'+e.hi)}" aria-label="Set ${j+1} reps"></td><td><select id="q-${i}-${j}" data-f="rir" data-i="${i}" data-j="${j}" aria-label="Set ${j+1} reps in reserve">${['','0','1','2','3','4'].map(v=>`<option value="${v}"${String(s.rir)===v?' selected':''}>${v===''?'–':v==='4'?'4+':v}</option>`).join('')}</select></td><td><button class="ck" data-act="setDone" data-i="${i}" data-j="${j}" aria-pressed="${!!s.d}" aria-label="Set ${j+1} done, start rest">✓</button></td></tr>`}).join('')}
   </tbody></table>
-  <div class="btns"><button data-act="addSet" data-i="${i}">Add set</button><button data-act="rest" data-s="${e.lo<=6?180:e.lo<=8?120:90}">Rest ${e.lo<=6?'3:00':e.lo<=8?'2:00':'1:30'}</button></div></div>`}).join('')
+  <div class="btns"><button data-act="addSet" data-i="${i}">Add set</button><button class="ghost" data-act="rmSet" data-i="${i}" data-j="${x.sets.length-1}">Remove last set</button><span class="muted small" style="align-self:center">Tap ✓ after a set: rest ${Math.floor(restFor(e)/60)}:${pad(restFor(e)%60)} starts</span></div></div>`}).join('')
  +`<div class="card ex"><h3>Add exercise</h3><div class="add"><select id="addSel" aria-label="Exercise">${exOptions()}</select><button data-act="addEx">Add</button></div>
   <details style="margin-top:10px"><summary class="muted small" style="cursor:pointer;min-height:44px;display:flex;align-items:center">Not in the list? Add a custom exercise</summary><div class="form" style="margin-top:8px"><label>Name<input id="cName" maxlength="60"></label><label>Main group<select id="cGrp">${G.map(([g])=>`<option value="${g}">${esc(gName(g))}</option>`).join('')}</select></label><label>Reps low<input id="cLo" inputmode="numeric" value="8"></label><label>Reps high<input id="cHi" inputmode="numeric" value="12"></label></div><div class="btns"><button data-act="addCustom">Create and add</button></div></details></div>
  <div class="btns"><button class="pri" data-act="finish">Finish session</button><button class="warn" data-act="discard" id="discardBtn">Discard</button></div>`;
@@ -328,7 +371,7 @@ function renderTrain(){
 function renderHist(){
  const l=[...S.sessions].sort((a,b)=>b.date.localeCompare(a.date)||b.ts-a.ts);
  $('#hist').innerHTML=l.length?l.map(s=>{const c=credit(s),tot=Object.values(c).reduce((a,b)=>a+b,0),gs=G.filter(([g])=>c[g]>=1).map(([g])=>gName(g));
-  return `<li><details><summary><b>${esc(fmtD(s.date))}</b><span class="muted">${(s.ex||[]).length} exercises · ${r1(tot)} credited sets · ${esc(gs.join(', '))}</span></summary>
+  return `<li><details><summary><b>${esc(fmtD(s.date))}${s.name&&s.name!=='Session'?' · '+esc(s.name):''}</b><span class="muted">${(s.ex||[]).length} exercises · ${r1(tot)} credited sets · ${esc(gs.join(', '))}</span></summary>
   ${(s.ex||[]).map(x=>`<div class="small" style="margin:6px 0"><b>${esc(exBy(x.id)?.name||'Unknown')}</b>: ${x.sets.map(t=>esc(t.w||'–')+'×'+esc(t.r)+(t.rir!==''&&t.rir!=null?' @'+esc(t.rir):'')).join(', ')}</div>`).join('')}
   <div class="btns"><button data-act="edit" data-id="${esc(s.id)}">Edit</button><button class="warn" data-act="del" data-id="${esc(s.id)}">Delete</button></div></details></li>`}).join(''):`<li class="muted">No finished sessions yet. Your first one shows up here.</li>`;
 }
@@ -352,20 +395,28 @@ function render(){
 }
 
 /* actions */
-function newSession(picks){S.active={id:'s-'+Date.now(),date:today(),ts:Date.now(),ex:(picks||[]).map(p=>({id:p.id,sets:Array.from({length:p.sets},()=>({w:'',r:'',rir:''}))}))};S.active.u=Date.now();putActive();location.hash='train';render()}
-let rest=null;
-function startRest(sec){clearInterval(rest?.iv);const end=Date.now()+sec*1000;const tick=()=>{const l=Math.max(0,Math.round((end-Date.now())/1000));$('#tT').textContent=Math.floor(l/60)+':'+pad(l%60);if(!l){clearInterval(rest.iv);rest=null;msg('Rest done. Next set.');try{navigator.vibrate?.(300)}catch(e){}}};rest={iv:setInterval(tick,250)};tick();$('#timer').hidden=false}
+function newSession(picks,pl){S.active={id:'s-'+Date.now(),date:today(),ts:Date.now(),name:pl?.name||'Session',day:pl?.day??null,split:pl&&pl.day!=null?S.settings.days:null,ex:(picks||[]).map(p=>({id:p.id,sets:Array.from({length:p.sets},()=>({w:'',r:'',rir:''}))}))};S.active.u=Date.now();putActive();location.hash='train';render()}
+let rest=null,actx=null;
+function beep(){try{const o=actx.createOscillator(),g=actx.createGain();o.frequency.value=880;g.gain.value=.15;o.connect(g);g.connect(actx.destination);o.start();o.stop(actx.currentTime+.4)}catch(e){}}
+function startRest(sec){clearInterval(rest?.iv);try{actx=actx||new(window.AudioContext||window.webkitAudioContext)();actx.resume?.()}catch(e){}
+ rest={end:Date.now()+sec*1000};const tick=()=>{if(!rest)return;const l=Math.max(0,Math.round((rest.end-Date.now())/1000));$('#tT').textContent=Math.floor(l/60)+':'+pad(l%60);if(!l){clearInterval(rest.iv);rest=null;msg('Rest done. Next set.');beep();try{navigator.vibrate?.([200,100,200])}catch(e){}}};rest.iv=setInterval(tick,250);tick();$('#timer').hidden=false}
+setInterval(()=>{if(S.active&&view()==='train')$('#trSub').textContent=trSub()},30000);
 let armed=null;
 function twoStep(btn,key,label,fn){if(armed===key){armed=null;fn()}else{armed=key;const old=btn.textContent;btn.textContent=label;setTimeout(()=>{if(armed===key){armed=null;btn.textContent=old}},3000)}}
 
 document.addEventListener('click',ev=>{
  const b=ev.target.closest('[data-act]');if(!b)return;const a=b.dataset.act,i=+b.dataset.i,j=+b.dataset.j,A=S.active;
- if(a==='start'){newSession(S.plan.flatMap(it=>it.picks));S.plan=null}
+ if(a==='start'){newSession(S.plan.items.flatMap(it=>it.picks),S.plan);S.plan=null}
  else if(a==='blank')newSession([]);
- else if(a==='replan'){S.plan=buildPlan();render()}
- else if(a==='swap'){const it=S.plan[i],opts=forGroup(it.g),cur=it.picks[j].id,used=new Set(it.picks.map(p=>p.id));const k=opts.findIndex(e=>e.id===cur);for(let n=1;n<=opts.length;n++){const c=opts[(k+n)%opts.length];if(!used.has(c.id)||opts.length<=it.picks.length){it.picks[j].id=c.id;break}}render()}
+ else if(a==='replan'){S.plan={day:null,name:'Catch-up: whatever is behind',items:buildPlan()};render()}
+ else if(a==='pick'){if(A){location.hash='train';return}S.plan=dayPlan(i);render()}
+ else if(a==='days'){S.settings.days=+b.dataset.n;S.plan=null;putSettings();render()}
+ else if(a==='weak'){const k=b.dataset.k,w=S.settings.weak=[...(S.settings.weak||[])];const x=w.indexOf(k);if(x>=0)w.splice(x,1);else if(w.length>=3){msg('Pick up to 3 weak points.');return}else w.push(k);S.plan=null;putSettings();render()}
+ else if(a==='setDone'){const x=A.ex[i],s=x.sets[j],e=exBy(x.id)||{lo:8};if(s.d){s.d=0}else{const lp=lastPerf(x.id),pv=lp?.sets[j]||lp?.sets[lp.sets.length-1];if(!s.r){const r=parseFloat(pv?.r)||e.hi;s.r=String(r)}if(!s.w&&pv?.w)s.w=pv.w;s.d=1;startRest(restFor(e))}A.u=Date.now();putActive();render()}
+ else if(a==='addRest'){if(rest)rest.end+=30000;else startRest(30)}
+ else if(a==='swap'){const it=S.plan.items[i],opts=forGroup(it.g),cur=it.picks[j].id,used=new Set(it.picks.map(p=>p.id));const k=opts.findIndex(e=>e.id===cur);for(let n=1;n<=opts.length;n++){const c=opts[(k+n)%opts.length];if(!used.has(c.id)||opts.length<=it.picks.length){it.picks[j].id=c.id;break}}render()}
  else if(a==='addSet'){const s=A.ex[i].sets;const p=s[s.length-1];s.push({w:p?.w||'',r:'',rir:''});putActive();render();$(`#r-${i}-${s.length-1}`)?.focus()}
- else if(a==='rmSet'){A.ex[i].sets.splice(j,1);putActive();render()}
+ else if(a==='rmSet'){if(j>=0)A.ex[i].sets.splice(j,1);putActive();render()}
  else if(a==='rmEx')twoStep(b,'rmEx'+i,'Tap to confirm',()=>{A.ex.splice(i,1);putActive();render()});
  else if(a==='addEx'){const id=$('#addSel').value;A.ex.push({id,sets:[{w:'',r:'',rir:''},{w:'',r:'',rir:''},{w:'',r:'',rir:''}]});putActive();render()}
  else if(a==='addCustom'){const name=$('#cName').value.trim();if(!name){msg('Give the exercise a name.');return}const lo=Math.max(1,+$('#cLo').value||8),hi=Math.max(lo,+$('#cHi').value||12);const e={id:'c-'+Date.now(),name,map:{[$('#cGrp').value]:1},lo,hi};S.settings.custom=[...(S.settings.custom||[]),e];putSettings();A.ex.push({id:e.id,sets:[{w:'',r:'',rir:''},{w:'',r:'',rir:''},{w:'',r:'',rir:''}]});putActive();render()}
@@ -382,10 +433,11 @@ document.addEventListener('click',ev=>{
 document.addEventListener('input',ev=>{
  const t=ev.target;
  if(t.dataset.f&&S.active){const s=S.active.ex[+t.dataset.i]?.sets[+t.dataset.j];if(!s)return;s[t.dataset.f]=t.value;S.active.u=Date.now();putActive();
-  const c=credit(S.active);$('#trSub').textContent=fmtD(S.active.date)+' · counted so far: '+(G.filter(([g])=>c[g]>0).map(([g])=>gName(g)+' '+r1(c[g])).join(', ')||'nothing yet')}
+  $('#trSub').textContent=trSub()}
  else if(t.id==='goal'){S.settings.goal=+t.value;$('#goalV').textContent=t.value;S.plan=null;clearTimeout(t._t);t._t=setTimeout(putSettings,600)}
  else if(t.dataset.g){const v=t.value.trim();if(v)S.settings.names[t.dataset.g]=v;else delete S.settings.names[t.dataset.g];clearTimeout(t._t);t._t=setTimeout(putSettings,600)}
 });
+document.addEventListener('change',e=>{if(e.target.id==='focus'){S.settings.focus=e.target.value;S.plan=null;putSettings();render()}});
 $('#unit').addEventListener('change',e=>{S.settings.unit=e.target.value;putSettings()});
 $('#copyData').addEventListener('click',async()=>{try{await navigator.clipboard.writeText(JSON.stringify({settings:S.settings,sessions:S.sessions},null,1));msg('Copied.')}catch(e){msg('Copy was blocked by the browser.')}});
 addEventListener('hashchange',render);
