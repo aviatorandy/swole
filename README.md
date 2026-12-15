@@ -9,4 +9,10 @@ A single-file workout planner and logger built around 11 muscle groups (shoulder
 - **Import from Hevy** (Setup): pick Hevy's workout CSV export. Parsed in the browser; warm-ups and cardio skipped; exercises matched to the library or sorted into the 11 groups by name; re-importing never duplicates. The split then prefers the lifts you actually do.
 - **The science**: the research behind each rule.
 
-Open `index.html` in a browser. Outside claude.ai, data is saved in the browser's localStorage.
+Open `index.html` in a browser. Data is saved in the browser's localStorage.
+
+## Sync between devices (Vercel)
+
+`api/sync.js` stores the whole log as one private JSON file in Vercel Blob. Each device enters the same sync code (the `SYNC_KEY` environment variable) in Setup. Devices merge per workout (newest edit wins, deletions are remembered) and retry on conflicts.
+
+Needs, in the Vercel project: a **private Blob store connected to the project** (provides `BLOB_READ_WRITE_TOKEN`) and `SYNC_KEY`.

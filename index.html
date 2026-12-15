@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Swole workout planner</title>
-<meta name="claude:search" content="A workout planner and logger built around eleven muscle groups for an aesthetic physique. It counts hard sets per muscle each week against a research-based 10 to 20 set target, builds a 2 to 6 day split (full body, upper/lower, push/pull/legs) from your goal and weak points, and logs weight, reps and reps in reserve with an automatic rest timer. Can import a Hevy CSV export of past workouts. Dark header, coverage bars per muscle, like a strength training app or hypertrophy tracker.">
+<meta name="claude:search" content="A workout planner and logger built around eleven muscle groups for an aesthetic physique. It counts hard sets per muscle each week against a research-based 10 to 20 set target, builds a 2 to 6 day split (full body, upper/lower, push/pull/legs) from your goal and weak points, and logs weight, reps and reps in reserve with an automatic rest timer. Can import a Hevy CSV export of past workouts and sync between devices with a sync code. Dark header, coverage bars per muscle, like a strength training app or hypertrophy tracker.">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@600;700&family=Barlow:wght@400;500;600&display=swap">
 <style>
@@ -158,6 +158,7 @@ label input,label select{margin-top:4px}
 <section id="setup" class="band" hidden><div class="wrap">
  <div class="lead"><div><h1>Setup</h1><p>Weekly goal, units, group names and custom exercises.</p></div></div>
  <div class="card">
+  <div id="syncBox"></div>
   <div class="form">
    <label>Weight unit<select id="unit"><option value="lb">Pounds (lb)</option><option value="kg">Kilograms (kg)</option></select></label>
    <label>Base weekly goal per group: <b id="goalV"></b> hard sets<input id="goal" type="range" min="6" max="20" step="1"></label>
@@ -208,7 +209,7 @@ const fmtD=s=>pd(s).toLocaleDateString(undefined,{weekday:'short',month:'short',
 const r1=n=>Math.round(n*10)/10;
 const LS='swole.v2';
 
-let S={settings:{unit:'lb',goal:10,days:4,focus:'balanced',weak:[],names:{},custom:[]},sessions:[],active:null,plan:null,pend:{sets:false,ids:[],del:[],months:[]},imp:null,histAll:false};
+let S={settings:{unit:'lb',goal:10,days:4,focus:'balanced',weak:[],names:{},custom:[]},sessions:[],active:null,plan:null,pend:{sets:false,ids:[],del:[],months:[]},imp:null,histAll:false,tomb:{},au:0};
 let db=null,base=null,saveT=null;
 const chain={};
 
@@ -220,8 +221,8 @@ function msg(t){const m=$('#msg');m.textContent=t;m.classList.add('on');clearTim
 function sync(t){$('#sync').textContent=t}
 
 /* storage */
-function saveLocal(){try{localStorage.setItem(LS,JSON.stringify({settings:S.settings,sessions:S.sessions,active:S.active,pend:S.pend}))}catch(e){}}
-function loadLocal(){try{const v=JSON.parse(localStorage.getItem(LS)||'null');if(v){S.settings={...S.settings,...v.settings};S.sessions=v.sessions||[];S.active=v.active||null;S.pend={...S.pend,...(v.pend||{})};S.pend.months=S.pend.months||[]}}catch(e){}}
+function saveLocal(){try{localStorage.setItem(LS,JSON.stringify({settings:S.settings,sessions:S.sessions,active:S.active,pend:S.pend,tomb:S.tomb,au:S.au}))}catch(e){}if(!merging)queueSync()}
+function loadLocal(){try{const v=JSON.parse(localStorage.getItem(LS)||'null');if(v){S.settings={...S.settings,...v.settings};S.sessions=v.sessions||[];S.active=v.active||null;S.tomb=v.tomb||{};S.au=v.au||0;S.pend={...S.pend,...(v.pend||{})};S.pend.months=S.pend.months||[]}}catch(e){}}
 function write(id,data){
  if(!db)return Promise.resolve(false);
  chain[id]=(chain[id]||Promise.resolve()).catch(()=>{}).then(()=>data===null?db.doc(base+'/'+id).delete():db.doc(base+'/'+id).set(data)).then(()=>true,e=>{sync('Sync error: changes kept on this device');throw e});
@@ -230,9 +231,9 @@ function write(id,data){
 const mon=s=>s.date.slice(0,7);
 function putMonth(m){saveLocal();const list=S.sessions.filter(x=>x.src==='hevy'&&mon(x)===m);if(db)write('hevy-'+m,list.length?{kind:'hevy',m,sessions:list}:null).catch(()=>{});else{if(!S.pend.months.includes(m))S.pend.months.push(m);saveLocal()}}
 function putSession(s){if(s.src==='hevy')return putMonth(mon(s));saveLocal();if(db)write(s.id,{kind:'session',...s}).catch(()=>{});else{S.pend.ids.push(s.id);saveLocal()}}
-function delSession(id,s){if(s?.src==='hevy')return putMonth(mon(s));if(db)write(id,null).catch(()=>{});else S.pend.del.push(id);saveLocal()}
-function putSettings(){saveLocal();if(db)write('settings',{kind:'settings',...S.settings}).catch(()=>{});else{S.pend.sets=true;saveLocal()}}
-function putActive(){saveLocal();clearTimeout(saveT);saveT=setTimeout(()=>{if(db)write('active',S.active?{kind:'active',s:S.active,u:Date.now()}:null).catch(()=>{})},700)}
+function delSession(id,s){S.tomb[id]=Date.now();if(s?.src==='hevy')return putMonth(mon(s));if(db)write(id,null).catch(()=>{});else S.pend.del.push(id);saveLocal()}
+function putSettings(){S.settings.u=Date.now();saveLocal();if(db)write('settings',{kind:'settings',...S.settings}).catch(()=>{});else{S.pend.sets=true;saveLocal()}}
+function putActive(){S.au=Date.now();saveLocal();clearTimeout(saveT);saveT=setTimeout(()=>{if(db)write('active',S.active?{kind:'active',s:S.active,u:Date.now()}:null).catch(()=>{})},700)}
 
 async function connect(){
  if(!window.claude?.use)return;
@@ -261,6 +262,44 @@ async function connect(){
   sync('Synced to your Claude account');render();
  }catch(e){sync('Saved on this device only')}
 }
+
+/* device sync on Vercel: one private JSON in Blob, merged per item */
+const VS=!window.claude,SK='swole.sync';
+let sy={key:'',etag:null,t:null,busy:false,again:false,err:''},merging=false,dirty=false,dirtyGen=0,qT=null,needR=false;
+try{const v=JSON.parse(localStorage.getItem(SK)||'null');if(v){sy.key=v.key||'';sy.etag=v.etag||null}}catch(e){}
+function sySave(){try{localStorage.setItem(SK,JSON.stringify({key:sy.key,etag:sy.etag}))}catch(e){}}
+function payload(){return{v:1,settings:S.settings,sessions:S.sessions,active:S.active,au:S.au||0,tomb:S.tomb||{}}}
+function queueSync(){if(!VS||!sy.key)return;dirty=true;dirtyGen++;clearTimeout(qT);qT=setTimeout(syncNow,1500)}
+function mergeIn(r){let pull=false,push=false;const uu=x=>x.u||x.ts||0,lt=S.tomb||{},rt=r.tomb||{},tomb={...rt};
+ for(const k in lt)if((lt[k]||0)>(rt[k]||0)){tomb[k]=lt[k];push=true}
+ for(const k in rt)if((rt[k]||0)>(lt[k]||0))pull=true;
+ const L=new Map(S.sessions.map(x=>[x.id,x])),R=new Map((r.sessions||[]).map(x=>[x.id,x])),m=new Map();
+ for(const[id,x]of R){const l=L.get(id);if(!l){pull=true;m.set(id,x)}else if(uu(l)>uu(x)){push=true;m.set(id,l)}else{if(uu(x)>uu(l))pull=true;m.set(id,x)}}
+ for(const[id,l]of L)if(!R.has(id)){push=true;m.set(id,l)}
+ for(const[k,t]of Object.entries(tomb)){const x=m.get(k);if(x&&uu(x)<=t){m.delete(k);if(L.has(k))pull=true;if(R.has(k))push=true}}
+ S.sessions=[...m.values()];S.tomb=tomb;
+ const ls=S.settings.u||0,rs=r.settings?.u||0;if(rs>ls){S.settings={...S.settings,...r.settings};pull=true}else if(ls>rs)push=true;
+ if((r.au||0)>(S.au||0)){S.active=r.active||null;S.au=r.au;pull=true}else if((S.au||0)>(r.au||0))push=true;
+ return{pull,push}}
+async function api(method,body){const r=await fetch('/api/sync',{method,cache:'no-store',headers:{'x-sync-key':sy.key,...(body?{'content-type':'application/json'}:{})},body:body?JSON.stringify(body):undefined});
+ let j={};try{j=await r.json()}catch(e){}if(!r.ok){const e=new Error(j.error||'HTTP '+r.status);e.status=r.status;throw e}return j}
+function softRender(){if(document.activeElement?.matches('input,select,textarea')){needR=true;return}render()}
+document.addEventListener('focusout',()=>setTimeout(()=>{if(needR&&!document.activeElement?.matches('input,select,textarea')){needR=false;render()}},0));
+async function syncNow(){if(!VS||!sy.key)return;if(sy.busy){sy.again=true;return}sy.busy=true;sync('Syncing…');
+ try{for(let n=0;n<5;n++){const g=await api('GET');const res=g.data?mergeIn(g.data):{pull:false,push:true};
+   if(res.pull){merging=true;saveLocal();merging=false;S.plan=null;softRender()}
+   if(!res.push&&!dirty){sy.etag=g.etag;break}
+   const d0=dirtyGen;
+   try{const p=await api('PUT',{etag:g.etag,data:payload()});sy.etag=p.etag;if(dirtyGen===d0)dirty=false;break}catch(e){if(e.status!==409||n===4)throw e}}
+  sy.t=new Date();sy.err='';sySave();
+ }catch(e){sy.err=e.status===401?'Wrong sync code':e.status===503?'Storage not connected on Vercel yet':'Offline: saved on this device'}
+ sy.busy=false;syStatus();if(sy.again){sy.again=false;setTimeout(syncNow,300)}}
+function syStatus(){if(!VS)return;sync(!sy.key?'Saved on this device only':sy.err||('Synced '+(sy.t?sy.t.toLocaleTimeString([],{hour:'numeric',minute:'2-digit'}):'')));if(view()==='setup')renderSync()}
+function renderSync(){const o=$('#syncBox');if(!VS){o.innerHTML='';return}if(o.contains(document.activeElement))return;
+ o.innerHTML=`<h3>Sync between devices</h3><p class="muted small">Enter the same sync code on your phone and computer. Your log is stored privately in your Vercel project; anyone with the code can read and change it.</p>
+ <div class="add"><input id="syKey" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="xxxx-xxxx-xxxx-xxxx" value="${esc(sy.key)}" aria-label="Sync code"><button class="pri" data-act="syOn">${sy.key?'Save':'Connect'}</button></div>
+ <p class="small" style="margin:8px 0 0">${!sy.key?'Not syncing. Saved on this device only.':esc(sy.err||(sy.t?'Synced at '+sy.t.toLocaleTimeString([],{hour:'numeric',minute:'2-digit'}):'Connecting…'))}${sy.key?' <button class="ghost" data-act="syOff">Stop syncing on this device</button>':''}</p><hr style="border:0;border-top:1px solid var(--line);margin:20px 0">`}
+if(VS){addEventListener('visibilitychange',()=>{if(document.visibilityState==='visible')syncNow()});setInterval(()=>{if(document.visibilityState==='visible')syncNow()},60000)}
 
 /* stats */
 function credit(sess){
@@ -437,7 +476,7 @@ function renderImport(){const o=$('#hevyOut'),n=S.sessions.filter(x=>x.src==='he
  if(S.imp){const r=S.imp,ds=r.sessions.map(x=>x.date).sort(),have=new Set(S.sessions.map(x=>x.id)),fresh=r.sessions.filter(x=>!have.has(x.id)).length,sk=[...r.skipped.keys()];
   o.innerHTML=`<p><b>${r.sessions.length} workouts</b>, ${r.sets.toLocaleString()} working sets, ${esc(fmtD(ds[0]))} to ${esc(fmtD(ds[ds.length-1]))}. ${fresh===r.sessions.length?'All new.':fresh+' new, '+(r.sessions.length-fresh)+' already here.'}</p><p>${r.matched} exercises matched the library, ${r.newEx.length} kept under their Hevy names.${sk.length?' Skipped (cardio or unknown): '+esc(sk.join(', '))+'.':''}</p><div class="btns"><button class="pri" data-act="doImport"${fresh?'':' disabled'}>Import ${fresh} workouts</button><button data-act="noImport">Cancel</button></div>`;return}
  o.innerHTML=n?`<p>${n} imported workouts in your history.</p><div class="btns"><button class="warn" data-act="rmImport">Remove imported history</button></div>`:'';}
-function renderSetup(){renderImport();
+function renderSetup(){renderImport();renderSync();
  $('#unit').value=S.settings.unit;$('#goal').value=S.settings.goal;$('#goalV').textContent=S.settings.goal;
  if(!$('#names').contains(document.activeElement))$('#names').innerHTML=G.map(([g,d])=>`<label>${esc(d)}<input id="nm-${g}" data-g="${g}" value="${esc(S.settings.names[g]||'')}" placeholder="${esc(d)}" maxlength="40"></label>`).join('');
  const cu=S.settings.custom||[];
@@ -473,12 +512,14 @@ document.addEventListener('click',ev=>{
  else if(a==='days'){S.settings.days=+b.dataset.n;S.plan=null;putSettings();render()}
  else if(a==='weak'){const k=b.dataset.k,w=S.settings.weak=[...(S.settings.weak||[])];const x=w.indexOf(k);if(x>=0)w.splice(x,1);else if(w.length>=3){msg('Pick up to 3 weak points.');return}else w.push(k);S.plan=null;putSettings();render()}
  else if(a==='setDone'){const x=A.ex[i],s=x.sets[j],e=exBy(x.id)||{lo:8};if(s.d){s.d=0}else{const lp=lastPerf(x.id),pv=lp?.sets[j]||lp?.sets[lp.sets.length-1];if(!s.r){const r=parseFloat(pv?.r)||e.hi;s.r=String(r)}if(!s.w&&pv?.w)s.w=pv.w;s.d=1;startRest(restFor(e))}A.u=Date.now();putActive();render()}
+ else if(a==='syOn'){const k=$('#syKey').value.trim();if(!k){msg('Enter your sync code.');return}sy.key=k;sy.etag=null;sy.err='';sy.t=null;sySave();dirty=true;renderSync();syncNow()}
+ else if(a==='syOff'){sy.key='';sy.etag=null;sy.err='';sySave();syStatus();renderSync()}
  else if(a==='histAll'){S.histAll=true;render()}
  else if(a==='noImport'){S.imp=null;$('#hevyFile').value='';renderImport()}
  else if(a==='doImport'){const r=S.imp;if(!r)return;const have=new Set(S.sessions.map(x=>x.id)),add=r.sessions.filter(x=>!have.has(x.id));const ce=new Set((S.settings.custom||[]).map(e=>e.id));
-  S.settings.custom=[...(S.settings.custom||[]),...r.newEx.filter(e=>!ce.has(e.id))];S.sessions.push(...add);putSettings();for(const m of new Set(add.map(mon)))putMonth(m);
+  S.settings.custom=[...(S.settings.custom||[]),...r.newEx.filter(e=>!ce.has(e.id))];const now=Date.now();for(const x of add){x.u=now;delete S.tomb[x.id]}S.sessions.push(...add);putSettings();for(const m of new Set(add.map(mon)))putMonth(m);
   S.imp=null;S.plan=null;$('#hevyFile').value='';msg('Imported '+add.length+' workouts.');render()}
- else if(a==='rmImport')twoStep(b,'rmImport','Tap again to remove '+S.sessions.filter(x=>x.src==='hevy').length+' workouts',()=>{const ms=new Set(S.sessions.filter(x=>x.src==='hevy').map(mon));S.sessions=S.sessions.filter(x=>x.src!=='hevy');for(const m of ms)putMonth(m);
+ else if(a==='rmImport')twoStep(b,'rmImport','Tap again to remove '+S.sessions.filter(x=>x.src==='hevy').length+' workouts',()=>{const ms=new Set(S.sessions.filter(x=>x.src==='hevy').map(mon));const now=Date.now();for(const x of S.sessions)if(x.src==='hevy')S.tomb[x.id]=now;S.sessions=S.sessions.filter(x=>x.src!=='hevy');for(const m of ms)putMonth(m);
   const used=new Set(S.sessions.concat(S.active?[S.active]:[]).flatMap(x=>(x.ex||[]).map(e=>e.id)));S.settings.custom=(S.settings.custom||[]).filter(e=>!e.id.startsWith('h:')||used.has(e.id));putSettings();S.plan=null;render()});
  else if(a==='addRest'){if(rest)rest.end+=30000;else startRest(30)}
  else if(a==='swap'){const it=S.plan.items[i],opts=forGroup(it.g),cur=it.picks[j].id,used=new Set(it.picks.map(p=>p.id));const k=opts.findIndex(e=>e.id===cur);for(let n=1;n<=opts.length;n++){const c=opts[(k+n)%opts.length];if(!used.has(c.id)||opts.length<=it.picks.length){it.picks[j].id=c.id;break}}render()}
@@ -489,7 +530,7 @@ document.addEventListener('click',ev=>{
  else if(a==='addCustom'){const name=$('#cName').value.trim();if(!name){msg('Give the exercise a name.');return}const lo=Math.max(1,+$('#cLo').value||8),hi=Math.max(lo,+$('#cHi').value||12);const e={id:'c-'+Date.now(),name,map:{[$('#cGrp').value]:1},lo,hi};S.settings.custom=[...(S.settings.custom||[]),e];putSettings();A.ex.push({id:e.id,sets:[{w:'',r:'',rir:''},{w:'',r:'',rir:''},{w:'',r:'',rir:''}]});putActive();render()}
  else if(a==='finish'){A.ex=A.ex.map(x=>({...x,sets:x.sets.filter(s=>+s.r>0)})).filter(x=>x.sets.length);
   if(!A.ex.length){msg('Nothing logged yet. Enter reps for at least one set.');render();return}
-  const s={...A};delete s.u;S.sessions=S.sessions.filter(x=>x.id!==s.id).concat(s);S.active=null;S.plan=null;clearInterval(rest?.iv);putSession(s);putActive();msg('Session saved.');location.hash='week';render()}
+  const s={...A};s.u=Date.now();S.sessions=S.sessions.filter(x=>x.id!==s.id).concat(s);S.active=null;S.plan=null;clearInterval(rest?.iv);putSession(s);putActive();msg('Session saved.');location.hash='week';render()}
  else if(a==='discard')twoStep(b,'discard','Tap again to discard',()=>{S.active=null;S.plan=null;putActive();location.hash='week';render()});
  else if(a==='rest')startRest(+b.dataset.s);
  else if(a==='stopRest'){clearInterval(rest?.iv);rest=null;$('#tT').textContent='0:00'}
@@ -510,7 +551,7 @@ $('#unit').addEventListener('change',e=>{S.settings.unit=e.target.value;putSetti
 $('#copyData').addEventListener('click',async()=>{try{await navigator.clipboard.writeText(JSON.stringify({settings:S.settings,sessions:S.sessions},null,1));msg('Copied.')}catch(e){msg('Copy was blocked by the browser.')}});
 addEventListener('hashchange',render);
 
-loadLocal();render();connect();
+loadLocal();render();connect();if(VS){syStatus();syncNow()}
 }
 </script>
 </body>
