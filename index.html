@@ -133,10 +133,31 @@ label input,label select{margin-top:6px}
 .days em{font-style:normal;font-size:13px;color:var(--blue);font-weight:600}
 .days .done button{opacity:.55}
 .days .sel button{box-shadow:inset 0 0 0 2px var(--blue)}
+@media(min-width:861px){.c1{order:-1}}
+h2.sh{font-size:20px;margin:0 4px 10px}
+.eyebrow{font-size:13px;font-weight:600;color:var(--blue);text-transform:uppercase;letter-spacing:.04em}
+.goal .gtop{display:flex;gap:18px;align-items:center}
+.goal h2{font-size:24px;margin-top:2px}.goal p{margin:4px 0 0}
+.rwrap{position:relative;flex:none;width:84px;height:84px;display:grid;place-items:center}
+.rwrap b{position:absolute;font-size:18px;font-weight:700;font-variant-numeric:tabular-nums;letter-spacing:-.02em}
+.ring{width:84px;height:84px}.ring circle{fill:none;stroke-width:9}.rt0{stroke:var(--fill)}.rt1{stroke:var(--blue);stroke-linecap:round;transition:stroke-dashoffset .5s}
+.tiles{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));margin-top:16px;border-top:.5px solid var(--line);padding-top:14px}
+.tiles>div{padding:0 4px}.tiles>div+div{border-left:.5px solid var(--line);padding-left:14px}
+.tiles b{display:block;font-size:24px;font-weight:700;letter-spacing:-.02em;font-variant-numeric:tabular-nums}
+.tiles b small{font-size:15px;font-weight:500;color:var(--mute)}
+.tiles span{font-size:13px;color:var(--mute)}
+#board .row{grid-template-columns:minmax(0,8.5em) minmax(0,1fr) 4.6em}
+#board .row.fin .nm{color:var(--mute)}
+.okm{color:var(--green);font-weight:700;font-size:18px}
+.sum{cursor:pointer;min-height:28px;display:flex;justify-content:space-between;align-items:center;gap:12px;font-weight:600}
+.sum span{font-weight:400;font-size:15px;margin-left:auto;text-align:end}
+.sum::after{content:"›";font-size:22px;color:var(--mute);transition:transform .2s}
+details[open]>.sum::after{transform:rotate(90deg)}
+h3.nxt{font-size:20px;font-weight:700}
 details>summary{list-style:none}details>summary::-webkit-details-marker{display:none}
 #msg{position:fixed;left:50%;bottom:calc(140px + env(safe-area-inset-bottom));transform:translateX(-50%);background:var(--bar);-webkit-backdrop-filter:blur(20px);backdrop-filter:blur(20px);color:var(--ink);padding:10px 18px;border-radius:99px;font-size:15px;font-weight:500;opacity:0;pointer-events:none;transition:opacity .2s;max-width:90vw;box-shadow:0 8px 30px rgba(0,0,0,.16),0 0 0 .5px var(--line);z-index:11}
 #msg.on{opacity:1}
-@media(prefers-reduced-motion:reduce){#msg,button{transition:none}}
+@media(prefers-reduced-motion:reduce){#msg,button,.rt1,.sum::after{transition:none}}
 #timer .btns{flex-wrap:nowrap}
 .ex header{flex-wrap:nowrap}.ex header>div{flex:1}
 #pickCard h3{color:var(--ink)}
@@ -159,14 +180,13 @@ details>summary{list-style:none}details>summary::-webkit-details-marker{display:
 
 <main>
 <section id="week" class="band"><div class="wrap">
- <div class="lead">
-  <div><h1 id="wkTitle">Your week</h1><p id="wkSub">Hard sets per muscle, Monday to Sunday. Shaded band is the 10–20 set zone; the line is your goal.</p></div>
-  <div class="big" id="wkBig"></div>
+ <div class="lead"><div><h1 id="wkTitle">This week</h1><p id="wkSub"></p></div></div>
+ <div class="card goal" id="goal"></div>
+ <div class="grid" style="margin-top:20px">
+  <div class="c2"><h2 class="sh">Up next</h2><div class="card plan" id="next"></div></div>
+  <div class="c1"><h2 class="sh">To do this week</h2><div class="card" id="board"></div></div>
  </div>
- <div class="grid">
-  <div class="card"><div id="board"></div><div class="scale" aria-hidden="true"><div></div><div id="scale"></div><div></div></div></div>
-  <div><div class="card" id="plan"></div><div class="card plan" id="next" style="margin-top:24px"></div></div>
- </div>
+ <details class="card" id="planBox" style="margin-top:20px"><summary class="sum">Edit plan<span class="muted" id="planSum"></span></summary><div id="plan" style="margin-top:12px"></div></details>
 </div></section>
 
 <section id="train" class="band" hidden><div class="wrap">
@@ -448,19 +468,22 @@ function hevyParse(text){const rows=parseCSV(text.replace(/^\uFEFF/,''));const h
  return{sessions:[...byW.values()].filter(s=>s.ex.length),newEx:[...newEx.values()].filter(e=>[...byW.values()].some(s=>s.ex.some(x=>x.id===e.id))),skipped,sets,matched:matched.size}}
 
 /* render: week */
+const FOCUS_S={balanced:'Balanced physique',upper:'V-taper',lower:'Lower body focus'};
+function ring(p){const r=34,c=2*Math.PI*r;return `<svg class="ring" viewBox="0 0 84 84" aria-hidden="true"><circle cx="42" cy="42" r="${r}" class="rt0"/><circle cx="42" cy="42" r="${r}" class="rt1" stroke-dasharray="${c}" stroke-dashoffset="${c*(1-Math.min(1,p))}" transform="rotate(-90 42 42)"/></svg>`}
 function renderWeek(){
- const w=week(),max=24,N=G.length;
+ const w=week(),N=G.length;
  const on=G.filter(([g])=>w.sets[g]>=tgt(g)).length;
  const left=Math.round((pd(w.we)-pd(today()))/864e5)+1;
- $('#wkTitle').textContent='This week';
- $('#wkSub').textContent=fmtD(w.ws)+' to '+fmtD(w.we)+' · '+w.n+' session'+(w.n===1?'':'s')+' · '+left+' day'+(left===1?'':'s')+' left. Shaded band is the 10–20 set growth zone; the dark line is each group’s target.';
- $('#wkBig').innerHTML=on+'<small>/'+N+' groups at target</small>';
- $('#board').innerHTML=G.map(([g])=>{const v=w.sets[g],f=w.days[g].size,t=tgt(g);const cls=v>20?'hi':v>=t?'ok':'';
-  return `<div class="row"><div class="nm">${esc(gName(g))}<small>${f}× this week</small></div><div class="track" role="img" aria-label="${esc(gName(g))}: ${r1(v)} of ${t} sets"><div class="z" style="left:${10/max*100}%;width:${10/max*100}%"></div><div class="f ${cls}" style="width:${Math.min(v,max)/max*100}%"></div><div class="g" style="left:${t/max*100}%"></div></div><div class="n">${r1(v)}<small> /${t}</small></div></div>`}).join('');
- $('#scale').innerHTML=[0,5,10,15,20].map(n=>`<span style="left:${n/max*100}%">${n}</span>`).join('');
  const sp=split(),dd=doneDays(),nx=nextDay(),wp=weekPlan(),pct=Math.round(100*ALL.reduce((a,g)=>a+(wp[g]||0),0)/ALL.reduce((a,g)=>a+goalFor(g),0)),wk=S.settings.weak||[];
+ const T=ALL.reduce((a,g)=>a+tgt(g),0),D=ALL.reduce((a,g)=>a+Math.min(w.sets[g],tgt(g)),0),P=T?D/T:0;
+ $('#wkSub').textContent=fmtD(w.ws)+' – '+fmtD(w.we)+' · '+left+' day'+(left===1?'':'s')+' left';
+ $('#goal').innerHTML=`<div class="gtop"><div class="rwrap">${ring(P)}<b>${Math.round(P*100)}%</b></div><div><div class="eyebrow">Goal</div><h2>${esc(FOCUS_S[S.settings.focus]||FOCUS_S.balanced)}</h2><p class="muted small">${sp.length} days a week · ${S.settings.goal}+ hard sets per muscle${wk.length?' · bringing up '+esc(wk.map(gName).join(', ')):''}</p></div></div>
+ <div class="tiles"><div><b>${Math.min(w.n,99)}<small>/${sp.length}</small></b><span>Sessions</span></div><div><b>${on}<small>/${N}</small></b><span>On target</span></div><div><b>${Math.round(D)}<small>/${T}</small></b><span>Sets done</span></div></div>`;
+ const rows=G.map(([g])=>{const v=w.sets[g],t=tgt(g);return{g,v,t,l:Math.max(0,t-v)}}).sort((a,b)=>(b.l>0)-(a.l>0)||b.l/b.t-a.l/a.t);
+ $('#board').innerHTML=rows.map(({g,v,t,l})=>`<div class="row${l?'':' fin'}"><div class="nm">${esc(gName(g))}<small>${r1(v)} of ${t} sets</small></div><div class="track" role="img" aria-label="${esc(gName(g))}: ${r1(v)} of ${t} sets"><div class="f${l?'':' ok'}" style="width:${Math.min(1,v/t)*100}%"></div></div><div class="n">${l?r1(l)+'<small> left</small>':'<span class="okm" aria-label="On target">✓</span>'}</div></div>`).join('');
+ $('#planSum').textContent=sp.length+'-day split · '+(FOCUS_S[S.settings.focus]||'');
  if(!S.active&&!S.plan)S.plan=nx>=0?dayPlan(nx):{day:null,name:'Catch-up: whatever is behind',items:buildPlan()};
- $('#plan').innerHTML=`<h2>Your ${sp.length}-day split</h2>
+ $('#plan').innerHTML=`<div class="small muted">Days per week</div>
  <div class="chips" role="group" aria-label="Days per week">${[2,3,4,5,6].map(n=>`<button class="chip" data-act="days" data-n="${n}" aria-pressed="${n===sp.length}">${n} days</button>`).join('')}</div>
  <p class="muted small" style="margin:0">${WHY[sp.length]}${pct<95?' This split fits about '+pct+'% of your goal sets, keeping each session under about 28 sets. Fewer sets still build muscle, just more slowly; add a day to close the gap.':''}</p>
  <label style="margin-top:14px">Goal<select id="focus">${Object.entries(FOCUS).map(([v,t])=>`<option value="${v}"${S.settings.focus===v?' selected':''}>${t}</option>`).join('')}</select></label>
@@ -468,10 +491,10 @@ function renderWeek(){
  <div class="chips">${G.map(([g])=>`<button class="chip" data-act="weak" data-k="${g}" aria-pressed="${wk.includes(g)}">${esc(gName(g))}</button>`).join('')}</div>
  <ol class="days">${sp.map(([n,gs],i)=>`<li class="${dd.has(i)?'done':''}${!S.active&&S.plan?.day===i?' sel':''}"><button data-act="pick" data-i="${i}"><b>Day ${i+1} · ${esc(n)}</b><span>${gs.map(g=>esc(gName(g))).join(', ')}</span><em>${dd.has(i)?'Done this week':i===nx?'Up next':''}</em></button></li>`).join('')}</ol>`;
  const p=$('#next');
- if(S.active){p.innerHTML=`<h2>Session in progress</h2><p class="muted">${esc(S.active.name||'Session')}, started ${esc(fmtD(S.active.date))}. ${S.active.ex.length} exercises. Its sets already show on the board.</p><div class="btns"><a href="#train"><button class="pri" tabindex="-1">Back to it</button></a></div>`;return}
- if(!S.plan.items.length){p.innerHTML=`<h2>Week covered</h2><p class="muted">Every group has reached its target. Rest, or pick a day above to train anyway.</p><div class="btns"><button data-act="blank">Start an empty session</button></div>`;return}
+ if(S.active){p.innerHTML=`<h3 class="nxt">Workout in progress</h3><p class="muted">${esc(S.active.name||'Session')}, started ${esc(fmtD(S.active.date))}. ${S.active.ex.length} exercises. Its sets already show on the board.</p><div class="btns"><a href="#train"><button class="pri" tabindex="-1">Back to it</button></a></div>`;return}
+ if(!S.plan.items.length){p.innerHTML=`<h3 class="nxt">Week covered</h3><p class="muted">Every group has reached its target. Rest, or pick a day above to train anyway.</p><div class="btns"><button data-act="blank">Start an empty session</button></div>`;return}
  const tot=S.plan.items.reduce((a,i)=>a+i.picks.reduce((b,x)=>b+x.sets,0),0);
- p.innerHTML=`<h2>${esc(S.plan.name)}</h2><p class="muted small">${tot} working sets, biggest muscles first. Tap Swap to change an exercise.</p><ul>${S.plan.items.map((it,i)=>`<li><div class="grp">${esc(gName(it.g))} · ${r1(w.sets[it.g])} of ${tgt(it.g)} sets this week${it.rec?' <span class="tag rec">trained in the last 2 days</span>':''}</div>${it.picks.map((x,j)=>{const e=exBy(x.id);return `<div>${esc(e?.name)} <span class="muted small">${x.sets} × ${e?.lo}–${e?.hi}${e?.v?' · in the video':''}</span></div><button class="ghost" data-act="swap" data-i="${i}" data-j="${j}" aria-label="Swap ${esc(e?.name)}">Swap</button>`}).join('')}</li>`).join('')}</ul><div class="btns"><button class="pri" data-act="start">Start this session</button><button data-act="replan">Catch-up instead</button><button data-act="blank">Empty session</button></div>`;
+ p.innerHTML=`<h3 class="nxt">${esc(S.plan.name)}</h3><p class="muted small" style="margin:2px 0 0">${tot} sets · about ${Math.round(tot*2.6/5)*5} min</p><div class="btns" style="margin:12px 0 6px"><button class="pri wide" data-act="start">Start workout</button></div><ul>${S.plan.items.map((it,i)=>`<li><div class="grp">${esc(gName(it.g))}${it.rec?' <span class="tag rec">trained in the last 2 days</span>':''}</div>${it.picks.map((x,j)=>{const e=exBy(x.id);return `<div>${esc(e?.name)} <span class="muted small">${x.sets} × ${e?.lo}–${e?.hi}${e?.v?' · in the video':''}</span></div><button class="ghost" data-act="swap" data-i="${i}" data-j="${j}" aria-label="Swap ${esc(e?.name)}">Swap</button>`}).join('')}</li>`).join('')}</ul><div class="btns" style="margin-top:8px;justify-content:center"><button class="ghost" data-act="replan">Catch-up instead</button><button class="ghost" data-act="blank">Empty workout</button></div>`;
 }
 
 /* render: train */
@@ -621,7 +644,8 @@ document.addEventListener('change',e=>{if(e.target.id==='pg'){S.pick.g=e.target.
 $('#hevyFile').addEventListener('change',async e=>{const f=e.target.files[0];if(!f)return;try{S.imp=hevyParse(await f.text());if(!S.imp.sessions.length)throw new Error('No workouts found in that file.')}catch(err){S.imp=null;$('#hevyOut').textContent=err.message||'Could not read that file.';return}renderImport()});
 $('#unit').addEventListener('change',e=>{S.settings.unit=e.target.value;putSettings()});
 $('#copyData').addEventListener('click',async()=>{try{await navigator.clipboard.writeText(JSON.stringify({settings:S.settings,sessions:S.sessions},null,1));msg('Copied.')}catch(e){msg('Copy was blocked by the browser.')}});
-addEventListener('hashchange',render);
+addEventListener('hashchange',()=>{render();scrollTo(0,0)});
+addEventListener('load',()=>setTimeout(()=>scrollTo(0,0),0));
 
 loadLocal();render();connect();if(VS){syStatus();syncNow()}
 }
