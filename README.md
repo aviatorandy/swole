@@ -6,6 +6,7 @@ A single-file workout planner and logger built around 11 muscle groups (shoulder
 - **Your split**: pick 2–6 days, a goal (balanced, V-taper, legs) and up to 3 weak points. It builds full-body, upper/lower or push/pull/legs days that hit every group at least twice a week, capped near 28 sets a session.
 - **Catch-up session**: built from the groups furthest behind this week.
 - **Train**: log weight, reps and reps in reserve. Tap ✓ after a set to log it and start the rest timer (3:00 heavy compounds, 2:00 moderate, 1:30 isolation; +0:30 button, beep and vibrate at zero).
+- **Import from Hevy** (Setup): pick Hevy's workout CSV export. Parsed in the browser; warm-ups and cardio skipped; exercises matched to the library or sorted into the 11 groups by name; re-importing never duplicates. The split then prefers the lifts you actually do.
 - **The science**: the research behind each rule.
 
 Open `index.html` in a browser. Outside claude.ai, data is saved in the browser's localStorage.

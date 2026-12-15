@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Swole workout planner</title>
-<meta name="claude:search" content="A workout planner and logger built around eleven muscle groups for an aesthetic physique. It counts hard sets per muscle each week against a research-based 10 to 20 set target, builds a 2 to 6 day split (full body, upper/lower, push/pull/legs) from your goal and weak points, and logs weight, reps and reps in reserve with an automatic rest timer. Dark header, coverage bars per muscle, like a strength training app or hypertrophy tracker.">
+<meta name="claude:search" content="A workout planner and logger built around eleven muscle groups for an aesthetic physique. It counts hard sets per muscle each week against a research-based 10 to 20 set target, builds a 2 to 6 day split (full body, upper/lower, push/pull/legs) from your goal and weak points, and logs weight, reps and reps in reserve with an automatic rest timer. Can import a Hevy CSV export of past workouts. Dark header, coverage bars per muscle, like a strength training app or hypertrophy tracker.">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@600;700&family=Barlow:wght@400;500;600&display=swap">
 <style>
@@ -165,8 +165,12 @@ label input,label select{margin-top:4px}
   <h3 style="margin-top:22px">Muscle groups</h3>
   <p class="muted small">The 11 groups from the video. Rename any if you like.</p>
   <div class="form" id="names"></div>
-  <h3 style="margin-top:22px">Custom exercises</h3>
-  <div id="customs" class="small"></div>
+  <h3 style="margin-top:22px">Import from Hevy</h3>
+  <p class="muted small">In Hevy, export your workouts as a CSV, then pick the file here. It is read in your browser. Warm-up sets and cardio are skipped, exercises are sorted into the 11 groups, and importing the same file again adds nothing twice.</p>
+  <input type="file" id="hevyFile" accept=".csv,text/csv" aria-label="Hevy CSV export">
+  <div id="hevyOut" class="small" style="margin-top:10px"></div>
+  <details style="margin-top:22px"><summary style="cursor:pointer;min-height:44px;display:flex;align-items:center"><h3>Custom and imported exercises</h3></summary>
+  <div id="customs" class="small"></div></details>
   <div class="btns"><button id="copyData">Copy all data as JSON</button></div>
  </div>
 </div></section>
@@ -200,11 +204,11 @@ const pd=s=>{const[a,b,c]=s.split('-').map(Number);return new Date(a,b-1,c)};
 const today=()=>ymd(new Date());
 const addD=(s,n)=>{const d=pd(s);d.setDate(d.getDate()+n);return ymd(d)};
 const wkStart=s=>{const d=pd(s);return addD(s,-((d.getDay()+6)%7))};
-const fmtD=s=>pd(s).toLocaleDateString(undefined,{weekday:'short',month:'short',day:'numeric'});
+const fmtD=s=>pd(s).toLocaleDateString(undefined,{weekday:'short',month:'short',day:'numeric',...(s.slice(0,4)!==String(new Date().getFullYear())?{year:'numeric'}:{})});
 const r1=n=>Math.round(n*10)/10;
 const LS='swole.v2';
 
-let S={settings:{unit:'lb',goal:10,days:4,focus:'balanced',weak:[],names:{},custom:[]},sessions:[],active:null,plan:null,pend:{sets:false,ids:[],del:[]}};
+let S={settings:{unit:'lb',goal:10,days:4,focus:'balanced',weak:[],names:{},custom:[]},sessions:[],active:null,plan:null,pend:{sets:false,ids:[],del:[],months:[]},imp:null,histAll:false};
 let db=null,base=null,saveT=null;
 const chain={};
 
@@ -217,14 +221,16 @@ function sync(t){$('#sync').textContent=t}
 
 /* storage */
 function saveLocal(){try{localStorage.setItem(LS,JSON.stringify({settings:S.settings,sessions:S.sessions,active:S.active,pend:S.pend}))}catch(e){}}
-function loadLocal(){try{const v=JSON.parse(localStorage.getItem(LS)||'null');if(v){S.settings={...S.settings,...v.settings};S.sessions=v.sessions||[];S.active=v.active||null;S.pend=v.pend||S.pend}}catch(e){}}
+function loadLocal(){try{const v=JSON.parse(localStorage.getItem(LS)||'null');if(v){S.settings={...S.settings,...v.settings};S.sessions=v.sessions||[];S.active=v.active||null;S.pend={...S.pend,...(v.pend||{})};S.pend.months=S.pend.months||[]}}catch(e){}}
 function write(id,data){
  if(!db)return Promise.resolve(false);
  chain[id]=(chain[id]||Promise.resolve()).catch(()=>{}).then(()=>data===null?db.doc(base+'/'+id).delete():db.doc(base+'/'+id).set(data)).then(()=>true,e=>{sync('Sync error: changes kept on this device');throw e});
  return chain[id];
 }
-function putSession(s){saveLocal();if(db)write(s.id,{kind:'session',...s}).catch(()=>{});else{S.pend.ids.push(s.id);saveLocal()}}
-function delSession(id){if(db)write(id,null).catch(()=>{});else S.pend.del.push(id);saveLocal()}
+const mon=s=>s.date.slice(0,7);
+function putMonth(m){saveLocal();const list=S.sessions.filter(x=>x.src==='hevy'&&mon(x)===m);if(db)write('hevy-'+m,list.length?{kind:'hevy',m,sessions:list}:null).catch(()=>{});else{if(!S.pend.months.includes(m))S.pend.months.push(m);saveLocal()}}
+function putSession(s){if(s.src==='hevy')return putMonth(mon(s));saveLocal();if(db)write(s.id,{kind:'session',...s}).catch(()=>{});else{S.pend.ids.push(s.id);saveLocal()}}
+function delSession(id,s){if(s?.src==='hevy')return putMonth(mon(s));if(db)write(id,null).catch(()=>{});else S.pend.del.push(id);saveLocal()}
 function putSettings(){saveLocal();if(db)write('settings',{kind:'settings',...S.settings}).catch(()=>{});else{S.pend.sets=true;saveLocal()}}
 function putActive(){saveLocal();clearTimeout(saveT);saveT=setTimeout(()=>{if(db)write('active',S.active?{kind:'active',s:S.active,u:Date.now()}:null).catch(()=>{})},700)}
 
@@ -238,18 +244,20 @@ async function connect(){
   const b='data/users/'+uid;
   const snap=await Promise.race([d.collection(b).get(),new Promise((_,j)=>setTimeout(()=>j(new Error('timeout')),10000))]);
   const remote={sessions:[],settings:null,active:null};
-  for(const doc of snap.docs){const v=doc.data();if(!v)continue;if(v.kind==='session'){const{kind,...s}=v;remote.sessions.push(s)}else if(v.kind==='settings'){const{kind,...s}=v;remote.settings=s}else if(v.kind==='active')remote.active=v}
+  for(const doc of snap.docs){const v=doc.data();if(!v)continue;if(v.kind==='session'){const{kind,...s}=v;remote.sessions.push(s)}else if(v.kind==='settings'){const{kind,...s}=v;remote.settings=s}else if(v.kind==='active')remote.active=v;else if(v.kind==='hevy')remote.sessions.push(...(v.sessions||[]))}
   db=d;base=b;
   const ids=new Set(remote.sessions.map(s=>s.id));
+  const pm=new Set(S.pend.months||[]);
   const keepLocal=S.sessions.filter(s=>!ids.has(s.id)&&S.pend.ids.includes(s.id));
   const delSet=new Set(S.pend.del);
-  S.sessions=remote.sessions.filter(s=>!delSet.has(s.id)).concat(keepLocal);
+  S.sessions=remote.sessions.filter(s=>!delSet.has(s.id)&&!(s.src==='hevy'&&pm.has(mon(s)))).concat(keepLocal,S.sessions.filter(s=>s.src==='hevy'&&pm.has(mon(s))));
+  for(const m of pm)write('hevy-'+m,(l=>l.length?{kind:'hevy',m,sessions:l}:null)(S.sessions.filter(x=>x.src==='hevy'&&mon(x)===m))).catch(()=>{});
   for(const s of keepLocal)write(s.id,{kind:'session',...s}).catch(()=>{});
   for(const id of S.pend.del)write(id,null).catch(()=>{});
   if(S.pend.sets||!remote.settings){if(S.pend.sets)write('settings',{kind:'settings',...S.settings}).catch(()=>{})}else S.settings={...S.settings,...remote.settings};
   if(remote.active&&(!S.active||(remote.active.u||0)>(S.active.u||0)))S.active=remote.active.s;
   else if(S.active)putActive();
-  S.pend={sets:false,ids:[],del:[]};S.plan=null;saveLocal();
+  S.pend={sets:false,ids:[],del:[],months:[]};S.plan=null;saveLocal();
   sync('Synced to your Claude account');render();
  }catch(e){sync('Saved on this device only')}
 }
@@ -300,18 +308,66 @@ function scale(){return Math.min(1,S.settings.days*26/ALL.reduce((a,g)=>a+goalFo
 function weekPlan(){const t={};split().forEach((d,i)=>dayPlan(i).items.forEach(it=>{t[it.g]=(t[it.g]||0)+it.picks.reduce((a,x)=>a+x.sets,0)}));return t}
 function tgt(g){return weekPlan()[g]||goalFor(g)}
 function split(){return SPLITS[S.settings.days]||SPLITS[4]}
+let UC={k:'',m:{}};
+function uses(){const k=S.sessions.length+':'+(S.sessions[S.sessions.length-1]?.id||'');if(UC.k!==k){const m={},cut=addD(today(),-120);for(const s of S.sessions)if(s.date>=cut)for(const x of s.ex||[])m[x.id]=(m[x.id]||0)+1;UC={k,m}}return UC.m}
 function dayPlan(i){const sp=split(),[name,gs]=sp[i],k=scale();
  const ns=gs.map(g=>{const ds=sp.map((d,j)=>d[1].includes(g)?j:-1).filter(j=>j>=0);return Math.max(2,Math.min(8,Math.round(goalFor(g)*k/ds.length)))});
  const tot=ns.reduce((a,b)=>a+b,0),f=tot>28?28/tot:1;
  const items=gs.map((g,gi)=>{const ds=sp.map((d,j)=>d[1].includes(g)?j:-1).filter(j=>j>=0),v=ds.indexOf(i);
-  const n=Math.max(2,Math.round(ns[gi]*f));const o=allEx().filter(e=>e.map[g]===1);if(!o.length)return null;
+  const n=Math.max(2,Math.round(ns[gi]*f));const u=uses(),o=allEx().filter(e=>e.map[g]===1).map((e,ix)=>({e,ix,n:u[e.id]||0})).sort((a,b)=>b.n-a.n||a.ix-b.ix).map(z=>z.e);if(!o.length)return null;
   let picks=n>=5?[{id:o[(2*v)%o.length].id,sets:Math.ceil(n/2)},{id:o[(2*v+1)%o.length].id,sets:Math.floor(n/2)}]:[{id:o[v%o.length].id,sets:n}];
   if(picks.length===2&&picks[0].id===picks[1].id)picks=[{id:picks[0].id,sets:n}];
+  picks.sort((x,y)=>(exBy(x.id)?.lo||8)-(exBy(y.id)?.lo||8));if(picks.length===2){picks[0].sets=Math.ceil(n/2);picks[1].sets=Math.floor(n/2)}
   return{g,picks}}).filter(Boolean);
  return{day:i,name,items}}
 function doneDays(){const w=week();return new Set(done().filter(s=>s.date>=w.ws&&s.date<=w.we&&s.split===S.settings.days&&s.day!=null).map(s=>s.day))}
 function nextDay(){const d=doneDays();for(let i=0;i<split().length;i++)if(!d.has(i))return i;return -1}
 const restFor=e=>e.lo<=6?180:e.lo<=8?120:90;
+
+/* hevy import */
+function parseCSV(t){const rows=[];let row=[],f='',q=false;for(let i=0;i<t.length;i++){const c=t[i];if(q){if(c==='"'){if(t[i+1]==='"'){f+='"';i++}else q=false}else f+=c}else if(c==='"')q=true;else if(c===','){row.push(f);f=''}else if(c==='\n'||c==='\r'){if(c==='\r'&&t[i+1]==='\n')i++;row.push(f);rows.push(row);row=[];f=''}else f+=c}if(f||row.length){row.push(f);rows.push(row)}return rows.filter(r=>r.length>1)}
+const MON={jan:0,feb:1,mar:2,apr:3,may:4,jun:5,jul:6,aug:7,sep:8,oct:9,nov:10,dec:11};
+function hevyDate(s){s=(s||'').trim();const m=/^([A-Za-z]{3})[a-z]* (\d+),? (\d{4}),? (\d+):(\d+)\s*(AM|PM)?/i.exec(s);if(m){let h=+m[4];if(m[6]){h%=12;if(m[6].toUpperCase()==='PM')h+=12}return new Date(+m[3],MON[m[1].toLowerCase()],+m[2],h,+m[5])}const d=new Date(s);return isNaN(d)?null:d}
+const HEVY={'Incline Bench Press (Dumbbell)':'inc_db','Lat Pulldown (Cable)':'pulldown','Lateral Raise (Dumbbell)':'lat_db','Squat (Barbell)':'squat','Shoulder Press (Dumbbell)':'ohp','Bench Press (Barbell)':'bench','Single Arm Lateral Raise (Cable)':'lat_cable','Bicep Curl (Dumbbell)':'curl','Cable Crunch':'crunch','Pull Up':'pullup','Incline Bench Press (Smith Machine)':'inc_smith','Hammer Curl (Dumbbell)':'hammer','Hip Abduction (Machine)':'abduct','Hanging Leg Raise':'hlr','Face Pull':'facepull','Leg Press (Machine)':'legpress','Triceps Pushdown':'pushdown','Leg Extension (Machine)':'legext','Lying Leg Curl (Machine)':'lying_curl','Seated Leg Curl (Machine)':'seat_curl','Bulgarian Split Squat (Dumbbell)':'bss','Seated Incline Curl (Dumbbell)':'inc_curl','Low Cable Fly Crossovers':'fly_lh','Chest Dip':'dips','Hack Squat (Machine)':'hack','Romanian Deadlift (Barbell)':'rdl','Shrug (Dumbbell)':'shrug','Standing Calf Raise (Machine)':'calf_stand','Seated Calf Raise':'calf_seat','Calf Press (Machine)':'calf_press','Overhead Triceps Extension (Cable)':'oh_ext','Plank':'plank','Hip Thrust (Barbell)':'thrust','Dumbbell Row':'db_row','Seated Palms Up Wrist Curl':'wrist_curl','Rear Delt Reverse Fly (Machine)':'revpec','Lateral Raise (Machine)':'lat_mach','Skullcrusher (Barbell)':'skull','Preacher Curl (Barbell)':'preacher','Seated Row (Machine)':'cs_row','Ab Wheel':'wheel','Lateral Raise (Cable)':'lat_cable','Seated Shoulder Press (Machine)':null};
+const CARDIO=/treadmill|cycling|aerobic|walking|running|stair|spinning|boxing|stretch|elliptical|rowing machine|swim|jump rope|hiit|yoga|sprint/i;
+function classify(t){const x=t.toLowerCase(),h=(...k)=>k.some(w=>x.includes(w));
+ if(CARDIO.test(t))return null;
+ if(h('calf'))return{calf:1};
+ if(h('wrist','reverse curl','dead hang','farmer','grip'))return{fore:1};
+ if(h('hammer'))return{bi:1,fore:.5};
+ if(h('glute ham','leg curl','hamstring','nordic'))return{ham:1};
+ if(h('romanian','stiff','good morning'))return{ham:1,glute:.5};
+ if(h('deadlift'))return{ham:1,glute:.5,back:.5};
+ if(h('curl'))return{bi:1};
+ if(h('tricep','skull','bench dip','close grip bench'))return{tri:1};
+ if(h('rear delt','face pull','reverse fly'))return{sh:1};
+ if(h('shoulder press','overhead press','military','arnold','pike'))return{sh:1,tri:.5};
+ if(h('lateral raise','front raise','upright row','y raise'))return{sh:1};
+ if(h('fly','pec deck','butterfly','crossover','squeeze press'))return{chest:1};
+ if(h('bench press','chest press','push up','pushup','push-up','dip','hex press','floor press'))return{chest:1,tri:.5};
+ if(h('shrug','back extension','hyperextension','straight arm','pullover'))return{back:1};
+ if(h('pulldown','pull up','pull-up','pullup','chin','row'))return{back:1,bi:.5};
+ if(h('hip thrust','glute','abduction','kickback','bridge'))return{glute:1};
+ if(h('squat','lunge','leg press','leg extension','step up'))return{quad:1,glute:.5};
+ if(h('crunch','leg raise','knee raise','plank','twist','sit up','sit-up','heel tap','toe touch','dragon flag','flutter','rotation','pallof','ab wheel','rollout','hollow','v up','woodchop','bicycle'))return{abs:1};
+ return null}
+function rr(t,map){if(map.abs)return[10,20];return /press|squat|row|pulldown|pull ?up|deadlift|dip|lunge|thrust/i.test(t)?[6,12]:[10,15]}
+function hevyParse(text){const rows=parseCSV(text.replace(/^\uFEFF/,''));const hd=(rows.shift()||[]).map(h=>h.trim().toLowerCase());const ix=n=>hd.indexOf(n);
+ const I={t:ix('title'),s:ix('start_time'),e:ix('end_time'),x:ix('exercise_title'),ty:ix('set_type'),w:ix('weight_lbs'),wk:ix('weight_kg'),r:ix('reps'),d:ix('duration_seconds'),rpe:ix('rpe')};
+ if(I.s<0||I.x<0)throw new Error('That file does not look like a Hevy workout export (no start_time or exercise_title column).');
+ const known=new Set(allEx().map(e=>e.id)),newEx=new Map(),skipped=new Map(),byW=new Map(),matched=new Set(),kg=S.settings.unit==='kg';let sets=0;
+ for(const r of rows){const st=hevyDate(r[I.s]);const title=(r[I.x]||'').trim();if(!st||!title)continue;
+  const ty=(r[I.ty]||'').toLowerCase();if(ty==='warmup')continue;
+  let id=HEVY[title];
+  if(id)matched.add(id);else{const sid='h:'+title.toLowerCase().replace(/[^a-z0-9]+/g,'-');if(known.has(sid)||newEx.has(sid))id=sid;else{const map=classify(title);if(!map){skipped.set(title,1);continue}const[lo,hi]=rr(title,map);newEx.set(sid,{id:sid,name:title,map,lo,hi});id=sid}}
+  const reps=+(r[I.r]||0)||+(I.d>=0?r[I.d]||0:0);if(!(reps>0))continue;
+  const key=st.getTime();if(!byW.has(key)){const en=I.e>=0?hevyDate(r[I.e]):null;byW.set(key,{id:'h-'+key,date:ymd(st),ts:key,name:(r[I.t]||'Hevy workout').trim(),src:'hevy',min:en&&en>st?Math.round((en-st)/6e4):null,ex:[]})}
+  const w=byW.get(key);let x=w.ex[w.ex.length-1];if(!x||x.id!==id){x={id,sets:[]};w.ex.push(x)}
+  let wt=I.wk>=0&&r[I.wk]!==''&&r[I.wk]!=null?+r[I.wk]*(kg?1:2.20462):I.w>=0&&r[I.w]!==''&&r[I.w]!=null?+r[I.w]*(kg?.453592:1):0;
+  wt=wt>0?String(kg?Math.round(wt*2)/2:Math.round(wt*10)/10):'';
+  const rpe=parseFloat(r[I.rpe]);const rir=ty==='failure'?'0':isFinite(rpe)?String(Math.max(0,Math.min(4,Math.round(10-rpe)))):'';
+  x.sets.push({w:wt,r:String(reps),rir,d:1});sets++}
+ return{sessions:[...byW.values()].filter(s=>s.ex.length),newEx:[...newEx.values()].filter(e=>[...byW.values()].some(s=>s.ex.some(x=>x.id===e.id))),skipped,sets,matched:matched.size}}
 
 /* render: week */
 function renderWeek(){
@@ -369,15 +425,19 @@ function renderTrain(){
 
 /* render: history */
 function renderHist(){
- const l=[...S.sessions].sort((a,b)=>b.date.localeCompare(a.date)||b.ts-a.ts);
- $('#hist').innerHTML=l.length?l.map(s=>{const c=credit(s),tot=Object.values(c).reduce((a,b)=>a+b,0),gs=G.filter(([g])=>c[g]>=1).map(([g])=>gName(g));
-  return `<li><details><summary><b>${esc(fmtD(s.date))}${s.name&&s.name!=='Session'?' · '+esc(s.name):''}</b><span class="muted">${(s.ex||[]).length} exercises · ${r1(tot)} credited sets · ${esc(gs.join(', '))}</span></summary>
+ const all=[...S.sessions].sort((a,b)=>b.date.localeCompare(a.date)||b.ts-a.ts),l=S.histAll?all:all.slice(0,40);
+ $('#hist').innerHTML=(l.length?l.map(s=>{const c=credit(s),tot=Object.values(c).reduce((a,b)=>a+b,0),gs=G.filter(([g])=>c[g]>=1).map(([g])=>gName(g));
+  return `<li><details><summary><b>${esc(fmtD(s.date))}${s.name&&s.name!=='Session'?' · '+esc(s.name):''}</b><span class="muted">${s.min?s.min+' min · ':''}${(s.ex||[]).length} exercises · ${r1(tot)} credited sets · ${esc(gs.join(', '))}</span></summary>
   ${(s.ex||[]).map(x=>`<div class="small" style="margin:6px 0"><b>${esc(exBy(x.id)?.name||'Unknown')}</b>: ${x.sets.map(t=>esc(t.w||'–')+'×'+esc(t.r)+(t.rir!==''&&t.rir!=null?' @'+esc(t.rir):'')).join(', ')}</div>`).join('')}
-  <div class="btns"><button data-act="edit" data-id="${esc(s.id)}">Edit</button><button class="warn" data-act="del" data-id="${esc(s.id)}">Delete</button></div></details></li>`}).join(''):`<li class="muted">No finished sessions yet. Your first one shows up here.</li>`;
+  <div class="btns"><button data-act="edit" data-id="${esc(s.id)}">Edit</button><button class="warn" data-act="del" data-id="${esc(s.id)}">Delete</button></div></details></li>`}).join(''):`<li class="muted">No finished sessions yet. Your first one shows up here, or import your Hevy history in Setup.</li>`)+(all.length>l.length?`<li><button data-act="histAll">Show all ${all.length} sessions</button></li>`:'');
 }
 
 /* render: setup */
-function renderSetup(){
+function renderImport(){const o=$('#hevyOut'),n=S.sessions.filter(x=>x.src==='hevy').length;
+ if(S.imp){const r=S.imp,ds=r.sessions.map(x=>x.date).sort(),have=new Set(S.sessions.map(x=>x.id)),fresh=r.sessions.filter(x=>!have.has(x.id)).length,sk=[...r.skipped.keys()];
+  o.innerHTML=`<p><b>${r.sessions.length} workouts</b>, ${r.sets.toLocaleString()} working sets, ${esc(fmtD(ds[0]))} to ${esc(fmtD(ds[ds.length-1]))}. ${fresh===r.sessions.length?'All new.':fresh+' new, '+(r.sessions.length-fresh)+' already here.'}</p><p>${r.matched} exercises matched the library, ${r.newEx.length} kept under their Hevy names.${sk.length?' Skipped (cardio or unknown): '+esc(sk.join(', '))+'.':''}</p><div class="btns"><button class="pri" data-act="doImport"${fresh?'':' disabled'}>Import ${fresh} workouts</button><button data-act="noImport">Cancel</button></div>`;return}
+ o.innerHTML=n?`<p>${n} imported workouts in your history.</p><div class="btns"><button class="warn" data-act="rmImport">Remove imported history</button></div>`:'';}
+function renderSetup(){renderImport();
  $('#unit').value=S.settings.unit;$('#goal').value=S.settings.goal;$('#goalV').textContent=S.settings.goal;
  if(!$('#names').contains(document.activeElement))$('#names').innerHTML=G.map(([g,d])=>`<label>${esc(d)}<input id="nm-${g}" data-g="${g}" value="${esc(S.settings.names[g]||'')}" placeholder="${esc(d)}" maxlength="40"></label>`).join('');
  const cu=S.settings.custom||[];
@@ -413,6 +473,13 @@ document.addEventListener('click',ev=>{
  else if(a==='days'){S.settings.days=+b.dataset.n;S.plan=null;putSettings();render()}
  else if(a==='weak'){const k=b.dataset.k,w=S.settings.weak=[...(S.settings.weak||[])];const x=w.indexOf(k);if(x>=0)w.splice(x,1);else if(w.length>=3){msg('Pick up to 3 weak points.');return}else w.push(k);S.plan=null;putSettings();render()}
  else if(a==='setDone'){const x=A.ex[i],s=x.sets[j],e=exBy(x.id)||{lo:8};if(s.d){s.d=0}else{const lp=lastPerf(x.id),pv=lp?.sets[j]||lp?.sets[lp.sets.length-1];if(!s.r){const r=parseFloat(pv?.r)||e.hi;s.r=String(r)}if(!s.w&&pv?.w)s.w=pv.w;s.d=1;startRest(restFor(e))}A.u=Date.now();putActive();render()}
+ else if(a==='histAll'){S.histAll=true;render()}
+ else if(a==='noImport'){S.imp=null;$('#hevyFile').value='';renderImport()}
+ else if(a==='doImport'){const r=S.imp;if(!r)return;const have=new Set(S.sessions.map(x=>x.id)),add=r.sessions.filter(x=>!have.has(x.id));const ce=new Set((S.settings.custom||[]).map(e=>e.id));
+  S.settings.custom=[...(S.settings.custom||[]),...r.newEx.filter(e=>!ce.has(e.id))];S.sessions.push(...add);putSettings();for(const m of new Set(add.map(mon)))putMonth(m);
+  S.imp=null;S.plan=null;$('#hevyFile').value='';msg('Imported '+add.length+' workouts.');render()}
+ else if(a==='rmImport')twoStep(b,'rmImport','Tap again to remove '+S.sessions.filter(x=>x.src==='hevy').length+' workouts',()=>{const ms=new Set(S.sessions.filter(x=>x.src==='hevy').map(mon));S.sessions=S.sessions.filter(x=>x.src!=='hevy');for(const m of ms)putMonth(m);
+  const used=new Set(S.sessions.concat(S.active?[S.active]:[]).flatMap(x=>(x.ex||[]).map(e=>e.id)));S.settings.custom=(S.settings.custom||[]).filter(e=>!e.id.startsWith('h:')||used.has(e.id));putSettings();S.plan=null;render()});
  else if(a==='addRest'){if(rest)rest.end+=30000;else startRest(30)}
  else if(a==='swap'){const it=S.plan.items[i],opts=forGroup(it.g),cur=it.picks[j].id,used=new Set(it.picks.map(p=>p.id));const k=opts.findIndex(e=>e.id===cur);for(let n=1;n<=opts.length;n++){const c=opts[(k+n)%opts.length];if(!used.has(c.id)||opts.length<=it.picks.length){it.picks[j].id=c.id;break}}render()}
  else if(a==='addSet'){const s=A.ex[i].sets;const p=s[s.length-1];s.push({w:p?.w||'',r:'',rir:''});putActive();render();$(`#r-${i}-${s.length-1}`)?.focus()}
@@ -427,7 +494,7 @@ document.addEventListener('click',ev=>{
  else if(a==='rest')startRest(+b.dataset.s);
  else if(a==='stopRest'){clearInterval(rest?.iv);rest=null;$('#tT').textContent='0:00'}
  else if(a==='edit'){if(A){msg('Finish or discard the current session first.');return}const s=S.sessions.find(x=>x.id===b.dataset.id);if(!s)return;S.active=JSON.parse(JSON.stringify(s));S.active.u=Date.now();putActive();location.hash='train';render()}
- else if(a==='del')twoStep(b,'del'+b.dataset.id,'Tap again to delete',()=>{S.sessions=S.sessions.filter(x=>x.id!==b.dataset.id);delSession(b.dataset.id);S.plan=null;render()});
+ else if(a==='del')twoStep(b,'del'+b.dataset.id,'Tap again to delete',()=>{const gone=S.sessions.find(x=>x.id===b.dataset.id);S.sessions=S.sessions.filter(x=>x.id!==b.dataset.id);delSession(b.dataset.id,gone);S.plan=null;render()});
  else if(a==='rmCustom'){S.settings.custom=S.settings.custom.filter(e=>e.id!==b.dataset.id);putSettings();render()}
 });
 document.addEventListener('input',ev=>{
@@ -438,6 +505,7 @@ document.addEventListener('input',ev=>{
  else if(t.dataset.g){const v=t.value.trim();if(v)S.settings.names[t.dataset.g]=v;else delete S.settings.names[t.dataset.g];clearTimeout(t._t);t._t=setTimeout(putSettings,600)}
 });
 document.addEventListener('change',e=>{if(e.target.id==='focus'){S.settings.focus=e.target.value;S.plan=null;putSettings();render()}});
+$('#hevyFile').addEventListener('change',async e=>{const f=e.target.files[0];if(!f)return;try{S.imp=hevyParse(await f.text());if(!S.imp.sessions.length)throw new Error('No workouts found in that file.')}catch(err){S.imp=null;$('#hevyOut').textContent=err.message||'Could not read that file.';return}renderImport()});
 $('#unit').addEventListener('change',e=>{S.settings.unit=e.target.value;putSettings()});
 $('#copyData').addEventListener('click',async()=>{try{await navigator.clipboard.writeText(JSON.stringify({settings:S.settings,sessions:S.sessions},null,1));msg('Copied.')}catch(e){msg('Copy was blocked by the browser.')}});
 addEventListener('hashchange',render);
