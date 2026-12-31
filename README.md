@@ -16,3 +16,11 @@ Open `index.html` in a browser. Data is saved in the browser's localStorage.
 `api/sync.js` stores the whole log as one private JSON file in Vercel Blob. Each device enters the same sync code (the `SYNC_KEY` environment variable) in Setup. Devices merge per workout (newest edit wins, deletions are remembered) and retry on conflicts.
 
 Needs, in the Vercel project: a **private Blob store connected to the project** (provides `BLOB_READ_WRITE_TOKEN`) and `SYNC_KEY`.
+
+## Install on your phone
+
+Open https://swole-one.vercel.app on the phone.
+- iPhone (Safari): Share, then Add to Home Screen.
+- Android (Chrome): menu, then Install app.
+
+It then opens full screen from its icon, works offline (`sw.js` caches the app), and keeps the screen awake during a workout.

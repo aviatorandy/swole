@@ -3,6 +3,13 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
+<link rel="icon" type="image/png" href="icons/icon-192.png">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Swole">
+<meta name="apple-mobile-web-app-status-bar-style" content="default">
 <meta name="theme-color" content="#f2f2f7" media="(prefers-color-scheme: light)">
 <meta name="theme-color" content="#000000" media="(prefers-color-scheme: dark)">
 <title>Swole workout planner</title>
@@ -175,6 +182,11 @@ button.sm{min-height:34px;border-radius:17px;padding:0 16px;font-size:15px}
 .how dd{margin:0;font-size:14px;line-height:1.4}
 .fit{display:flex;gap:10px;align-items:center;justify-content:space-between;margin:10px 0 4px;padding:10px 12px;border-radius:12px;background:var(--zone);font-size:14px}
 .fit button{flex:none}
+.rirn{font-size:13px;color:var(--mute);margin:8px 0 0;line-height:1.4}
+.sets th:nth-child(5){font-size:10px;line-height:1.1;vertical-align:bottom}
+.sets{max-width:620px}
+@media(min-width:760px){.tstats{margin:0 0 14px;border-radius:14px;border:0;padding:10px 16px}}
+.inst{display:flex;gap:12px;align-items:center;margin-bottom:22px}.inst>div{flex:1}.inst p{margin:2px 0 0}.inst img{border-radius:10px;flex:none}
 h2.sh{font-size:20px;margin:0 4px 10px}
 .eyebrow{font-size:13px;font-weight:600;color:var(--blue);text-transform:uppercase;letter-spacing:.04em}
 .goal .gtop{display:flex;gap:18px;align-items:center}
@@ -222,6 +234,7 @@ details>summary{list-style:none}details>summary::-webkit-details-marker{display:
 <main>
 <section id="week" class="band"><div class="wrap">
  <div class="lead"><div><h1 id="wkTitle">This week</h1><p id="wkSub"></p></div></div>
+ <div id="install"></div>
  <ol class="steps">
   <li><div class="step"><span class="sn" aria-hidden="true">1</span><h2>Your goal</h2><span id="goalBtn"></span></div><div class="card goal" id="goalCard"></div></li>
   <li><div class="step"><span class="sn" aria-hidden="true">2</span><h2>What to train together</h2></div><div class="card" id="split"></div></li>
@@ -260,6 +273,7 @@ details>summary{list-style:none}details>summary::-webkit-details-marker{display:
 <section id="setup" class="band" hidden><div class="wrap">
  <div class="lead"><div><h1>Setup</h1><p>Weekly goal, units, group names and custom exercises.</p></div></div>
  <div class="card">
+  <div id="installBox"></div>
   <div id="syncBox"></div>
   <div class="form">
    <label>Weight unit<select id="unit"><option value="lb">Pounds (lb)</option><option value="kg">Kilograms (kg)</option></select></label>
@@ -525,6 +539,7 @@ const TOGETHER=[[/^upper/i,'Chest, back, shoulders and arms. Pushing and pulling
 const why2=n=>(TOGETHER.find(([r])=>r.test(n))||[0,''])[1];
 function musLeft(g){const v=week().sets[g],t=tgt(g);return{v,t,l:Math.max(0,t-v)}}
 function renderWeek(){
+ renderBanner();
  const w=week(),N=G.length;
  const on=G.filter(([g])=>w.sets[g]>=tgt(g)).length;
  const left=Math.round((pd(w.we)-pd(today()))/864e5)+1;
@@ -557,6 +572,18 @@ function renderWeek(){
  const tot=S.plan.items.reduce((a,i)=>a+i.picks.reduce((b,x)=>b+x.sets,0),0);
  p.innerHTML=`<h3 class="nxt">${esc(S.plan.name)}</h3><p class="muted small" style="margin:2px 0 0">${tot} sets · about ${Math.round(tot*2.6/5)*5} min</p><div class="btns" style="margin:12px 0 6px"><button class="pri wide" data-act="start">Start workout</button></div><details class="exd"><summary class="sum">${S.plan.items.reduce((a,it)=>a+it.picks.length,0)} exercises<span class="muted">${esc(S.plan.items.map(it=>gName(it.g)).join(', '))}</span></summary><ul>${S.plan.items.map((it,i)=>`<li><div class="grp">${esc(gName(it.g))}${it.rec?' <span class="tag rec">trained in the last 2 days</span>':''}</div>${it.picks.map((x,j)=>{const e=exBy(x.id);return `<div>${esc(e?.name)} <span class="muted small">${x.sets} × ${e?.lo}–${e?.hi}${e?.v?' · in the video':''}</span></div><button class="ghost" data-act="swap" data-i="${i}" data-j="${j}" aria-label="Swap ${esc(e?.name)}">Swap</button>`}).join('')}</li>`).join('')}</ul></details><div class="btns" style="margin-top:8px;justify-content:center"><button class="ghost" data-act="replan">Catch-up instead</button><button class="ghost" data-act="blank">Empty workout</button></div>`;
 }
+
+/* install as app */
+const standalone=()=>matchMedia('(display-mode: standalone)').matches||navigator.standalone===true;
+const isIOS=/iPhone|iPad|iPod/.test(navigator.userAgent)||(navigator.platform==='MacIntel'&&navigator.maxTouchPoints>1);
+let instEv=null;addEventListener('beforeinstallprompt',e=>{e.preventDefault();instEv=e;render()});
+function howInstall(){return instEv?'<button class="pri sm" data-act="install">Install app</button>':isIOS?'In Safari, tap Share <span aria-hidden="true">⎋</span>, then <b>Add to Home Screen</b>.':'In Chrome, open the ⋮ menu, then <b>Install app</b> or <b>Add to Home screen</b>.'}
+function renderInstall(){const el=$('#installBox');if(!el)return;el.innerHTML=standalone()?'<p class="muted small" style="margin:0 0 16px">Running as an app from your home screen.</p>':`<h3>Use it like a phone app</h3><p class="small" style="margin:6px 0 16px">${howInstall()} It opens full screen, works offline, and keeps your data on the phone.</p>`}
+function renderBanner(){const el=$('#install');if(!el)return;const show=!standalone()&&!S.settings.instX&&(isIOS||instEv||/Android/.test(navigator.userAgent))&&location.protocol==='https:';
+ el.innerHTML=show?`<div class="card inst"><img src="icons/icon-192.png" alt="" width="44" height="44"><div><b>Add Swole to your home screen</b><p class="small muted">${howInstall()}</p></div><button class="ghost" data-act="instX" aria-label="Dismiss">✕</button></div>`:''}
+let wl=null;async function wake(){try{if(S.active&&view()==='train'&&!wl&&navigator.wakeLock){wl=await navigator.wakeLock.request('screen');wl.addEventListener('release',()=>wl=null)}else if((!S.active||view()!=='train')&&wl){wl.release();wl=null}}catch(e){}}
+document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='visible')wake()});
+if('serviceWorker' in navigator&&location.protocol==='https:'&&!window.claude)navigator.serviceWorker.register('sw.js').catch(()=>{});
 
 /* muscle sheet */
 let SG=null;
@@ -609,9 +636,9 @@ function renderTrain(){
   return `<div class="card ex"><header><div><h3>${esc(e.name)}</h3><div class="meta">${Object.keys(e.map).map(g=>`<span class="tag">${esc(gName(g))}${e.map[g]<1?' ½':''}</span>`).join('')} ${e.lo}–${e.hi} reps${e.v?' · in the video':''}</div></div><button class="ghost" data-act="rmEx" data-i="${i}">Remove</button></header>
   <div class="btns" style="margin-top:8px"><button class="chip" data-act="restCyc" data-i="${i}" aria-label="Rest time, tap to change">Rest: ${fmtRest(rs)}</button></div>
   <div class="hint">${esc(hint(e,lp))}</div>
-  <table class="sets"><thead><tr><th>Set</th><th>Previous</th><th>${u}</th><th>Reps</th><th>RIR</th><th></th></tr></thead><tbody>
-  ${x.sets.map((s,j)=>{const p=lp?.sets[j];const pv=p?(p.w?esc(p.w)+'×':'')+esc(p.r):'–';const ph=p||lp?.sets[lp.sets.length-1];return `<tr class="${s.d?'ok':''}"><td>${j+1}</td><td class="prev">${pv}</td><td><input inputmode="decimal" id="w-${i}-${j}" data-f="w" data-i="${i}" data-j="${j}" value="${esc(s.w)}" placeholder="${esc(ph?.w||'')}" aria-label="Set ${j+1} weight"></td><td><input inputmode="numeric" id="r-${i}-${j}" data-f="r" data-i="${i}" data-j="${j}" value="${esc(s.r)}" placeholder="${esc(ph?.r||e.lo+'–'+e.hi)}" aria-label="Set ${j+1} reps"></td><td><select id="q-${i}-${j}" data-f="rir" data-i="${i}" data-j="${j}" aria-label="Set ${j+1} reps in reserve">${['','0','1','2','3','4'].map(v=>`<option value="${v}"${String(s.rir)===v?' selected':''}>${v===''?'–':v==='4'?'4+':v}</option>`).join('')}</select></td><td><button class="ck" data-act="setDone" data-i="${i}" data-j="${j}" aria-pressed="${!!s.d}" aria-label="Set ${j+1} done${rs?', start rest':''}">✓</button></td></tr>`}).join('')}
-  </tbody></table>
+  <table class="sets"><thead><tr><th>Set</th><th>Previous</th><th>${u}</th><th>Reps</th><th title="Reps in reserve: how many more reps you could have done">Reps left</th><th></th></tr></thead><tbody>
+  ${x.sets.map((s,j)=>{const p=lp?.sets[j];const pv=p?(p.w?esc(p.w)+'×':'')+esc(p.r):'–';const ph=p||lp?.sets[lp.sets.length-1];return `<tr class="${s.d?'ok':''}"><td>${j+1}</td><td class="prev">${pv}</td><td><input inputmode="decimal" id="w-${i}-${j}" data-f="w" data-i="${i}" data-j="${j}" value="${esc(s.w)}" placeholder="${esc(ph?.w||'')}" aria-label="Set ${j+1} weight"></td><td><input inputmode="numeric" id="r-${i}-${j}" data-f="r" data-i="${i}" data-j="${j}" value="${esc(s.r)}" placeholder="${esc(ph?.r||e.lo+'–'+e.hi)}" aria-label="Set ${j+1} reps"></td><td><select id="q-${i}-${j}" data-f="rir" data-i="${i}" data-j="${j}" aria-label="Set ${j+1} reps left in the tank">${['','0','1','2','3','4'].map(v=>`<option value="${v}"${String(s.rir)===v?' selected':''}>${v===''?'–':v==='4'?'4+':v}</option>`).join('')}</select></td><td><button class="ck" data-act="setDone" data-i="${i}" data-j="${j}" aria-pressed="${!!s.d}" aria-label="Set ${j+1} done${rs?', start rest':''}">✓</button></td></tr>`}).join('')}
+  </tbody></table>${i===0?'<p class="rirn"><b>Reps left</b> (RIR): how many more good reps you had in you. 0 = failure. Optional; 0–3 counts as a hard set.</p>':''}
   <div class="btns"><button data-act="addSet" data-i="${i}">Add set</button><button class="ghost" data-act="rmSet" data-i="${i}" data-j="${x.sets.length-1}">Remove last set</button></div></div>`}).join('')
  +(P.open?`<div class="card ex" id="pickCard"><h3>Add exercises</h3><div class="add" style="grid-template-columns:minmax(0,1fr) minmax(0,9em)"><input id="pq" type="search" placeholder="Search exercise" value="${esc(P.q)}" aria-label="Search exercise" autocomplete="off"><select id="pg" aria-label="Muscle group"><option value="">All muscles</option>${G.map(([g])=>`<option value="${g}"${P.g===g?' selected':''}>${esc(gName(g))}</option>`).join('')}</select></div>
   <div id="plist" class="plist">${pickList()}</div>
@@ -637,7 +664,7 @@ function renderImport(){const o=$('#hevyOut'),n=S.sessions.filter(x=>x.src==='he
  if(S.imp){const r=S.imp,ds=r.sessions.map(x=>x.date).sort(),have=new Set(S.sessions.map(x=>x.id)),fresh=r.sessions.filter(x=>!have.has(x.id)).length,sk=[...r.skipped.keys()];
   o.innerHTML=`<p><b>${r.sessions.length} workouts</b>, ${r.sets.toLocaleString()} working sets, ${esc(fmtD(ds[0]))} to ${esc(fmtD(ds[ds.length-1]))}. ${fresh===r.sessions.length?'All new.':fresh+' new, '+(r.sessions.length-fresh)+' already here.'}</p><p>${r.matched} exercises matched the library, ${r.newEx.length} kept under their Hevy names.${sk.length?' Skipped (cardio or unknown): '+esc(sk.join(', '))+'.':''}</p><div class="btns"><button class="pri" data-act="doImport"${fresh?'':' disabled'}>Import ${fresh} workouts</button><button data-act="noImport">Cancel</button></div>`;return}
  o.innerHTML=n?`<p>${n} imported workouts in your history.</p><div class="btns"><button class="warn" data-act="rmImport">Remove imported history</button></div>`:'';}
-function renderSetup(){renderImport();renderSync();
+function renderSetup(){renderImport();renderSync();renderInstall();
  $('#unit').value=S.settings.unit;
  if(!$('#names').contains(document.activeElement))$('#names').innerHTML=G.map(([g,d])=>`<label>${esc(d)}<input id="nm-${g}" data-g="${g}" value="${esc(S.settings.names[g]||'')}" placeholder="${esc(d)}" maxlength="40"></label>`).join('');
  const cu=S.settings.custom||[];
@@ -652,6 +679,7 @@ function render(){
  for(const a of document.querySelectorAll('#nav a'))a.toggleAttribute('aria-current',a.getAttribute('href')==='#'+v);
  if(v==='week')renderWeek();if(v==='train')renderTrain();if(v==='history')renderHist();if(v==='setup')renderSetup();
  $('#timer').hidden=!(v==='train'&&S.active);
+ wake();
 }
 
 /* actions */
@@ -671,6 +699,8 @@ document.addEventListener('click',ev=>{
  else if(a==='blank')newSession([]);
  else if(a==='replan'){S.plan={day:null,name:'Catch-up: whatever is behind',items:buildPlan()};render()}
  else if(a==='pick'){if(A){location.hash='train';return}S.plan=dayPlan(i);render()}
+ else if(a==='instX'){S.settings.instX=1;putSettings();renderBanner()}
+ else if(a==='install'){instEv?.prompt();instEv=null;render()}
  else if(a==='goalEd'){const ed=S.goalEd??(!S.sessions.length&&!S.settings.goalSet);S.goalEd=!ed;if(ed&&!S.settings.goalSet){S.settings.goalSet=1;putSettings()}render();if(ed)$('#split').scrollIntoView({block:'start'})}
  else if(a==='focus'){S.settings.focus=b.dataset.v;S.plan=null;putSettings();render()}
  else if(a==='mus')openMus(b.dataset.g)
