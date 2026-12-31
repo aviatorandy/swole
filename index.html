@@ -187,6 +187,8 @@ button.sm{min-height:34px;border-radius:17px;padding:0 16px;font-size:15px}
 .sets{max-width:620px}
 @media(min-width:760px){.tstats{margin:0 0 14px;border-radius:14px;border:0;padding:10px 16px}}
 .inst{display:flex;gap:12px;align-items:center;margin-bottom:22px}.inst>div{flex:1}.inst p{margin:2px 0 0}.inst img{border-radius:10px;flex:none}
+.wheel{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin:16px 0 12px}
+.wheel select{font-size:22px;font-weight:600;text-align:center;min-height:56px;font-variant-numeric:tabular-nums}
 h2.sh{font-size:20px;margin:0 4px 10px}
 .eyebrow{font-size:13px;font-weight:600;color:var(--blue);text-transform:uppercase;letter-spacing:.04em}
 .goal .gtop{display:flex;gap:18px;align-items:center}
@@ -585,6 +587,17 @@ let wl=null;async function wake(){try{if(S.active&&view()==='train'&&!wl&&naviga
 document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='visible')wake()});
 if('serviceWorker' in navigator&&location.protocol==='https:'&&!window.claude)navigator.serviceWorker.register('sw.js').catch(()=>{});
 
+/* rest picker */
+let RI=null;
+function openRest(i){RI=i;SG=null;const x=S.active.ex[i],e=exBy(x.id)||{lo:8},t=restOf(x.id,e),d=$('#sheet');
+ d.innerHTML=`<div class="shh"><div><div class="eyebrow">Rest timer</div><h2 id="shT">${esc(e.name||'Exercise')}</h2></div><button class="ghost" data-act="shX">Cancel</button></div>
+ <div class="wheel"><label>Minutes<select id="rpM">${Array.from({length:11},(_,m)=>`<option value="${m}"${m===Math.floor(t/60)?' selected':''}>${m} min</option>`).join('')}</select></label><label>Seconds<select id="rpS">${Array.from({length:12},(_,k)=>k*5).map(v=>`<option value="${v}"${v===t%60-(t%5)?' selected':''}>${pad(v)} sec</option>`).join('')}</select></label></div>
+ <div class="chips" style="justify-content:center">${[[0,'Off'],[60,'1:00'],[90,'1:30'],[120,'2:00'],[180,'3:00']].map(([v,l])=>`<button class="chip" data-act="rpSet" data-s="${v}" aria-pressed="${v===t}">${l}</button>`).join('')}</div>
+ <p class="muted small" style="text-align:center;margin:4px 0 12px">Suggested ${fmtRest(restFor(e))} for ${e.lo}–${e.hi} reps. 2–3 min on big lifts builds more muscle than 1 min.</p>
+ <button class="pri wide" data-act="rpSave">Set rest</button>`;
+ if(!d.open)d.showModal();$('#rpM').focus()}
+function saveRest(){const x=S.active?.ex[RI];if(!x)return;const t=(+$('#rpM').value)*60+(+$('#rpS').value);S.settings.rest={...(S.settings.rest||{}),[x.id]:t};putSettings();$('#sheet').close();render();msg(t?'Rest set to '+fmtRest(t)+'.':'Rest timer off for this exercise.')}
+
 /* muscle sheet */
 let SG=null;
 function openMus(g){SG=g;renderSheet();const d=$('#sheet');if(!d.open)d.showModal()}
@@ -634,7 +647,7 @@ function renderTrain(){
  const P=S.pick;
  el.innerHTML=`<div class="tstats" id="tStats"><div><span>Duration</span><b data-k="dur"></b></div><div><span>Volume</span><b data-k="vol"></b></div><div><span>Sets</span><b data-k="sets"></b></div><button class="pri" data-act="finish">Finish</button></div>`+a.ex.map((x,i)=>{const e=exBy(x.id)||{name:'Unknown exercise',map:{},lo:8,hi:12};const lp=lastPerf(x.id),rs=restOf(x.id,e);
   return `<div class="card ex"><header><div><h3>${esc(e.name)}</h3><div class="meta">${Object.keys(e.map).map(g=>`<span class="tag">${esc(gName(g))}${e.map[g]<1?' ½':''}</span>`).join('')} ${e.lo}–${e.hi} reps${e.v?' · in the video':''}</div></div><button class="ghost" data-act="rmEx" data-i="${i}">Remove</button></header>
-  <div class="btns" style="margin-top:8px"><button class="chip" data-act="restCyc" data-i="${i}" aria-label="Rest time, tap to change">Rest: ${fmtRest(rs)}</button></div>
+  <div class="btns" style="margin-top:8px"><button class="chip" data-act="restCyc" data-i="${i}" aria-label="Rest time, tap to pick minutes and seconds">Rest: ${fmtRest(rs)}</button></div>
   <div class="hint">${esc(hint(e,lp))}</div>
   <table class="sets"><thead><tr><th>Set</th><th>Previous</th><th>${u}</th><th>Reps</th><th title="Reps in reserve: how many more reps you could have done">Reps left</th><th></th></tr></thead><tbody>
   ${x.sets.map((s,j)=>{const p=lp?.sets[j];const pv=p?(p.w?esc(p.w)+'×':'')+esc(p.r):'–';const ph=p||lp?.sets[lp.sets.length-1];return `<tr class="${s.d?'ok':''}"><td>${j+1}</td><td class="prev">${pv}</td><td><input inputmode="decimal" id="w-${i}-${j}" data-f="w" data-i="${i}" data-j="${j}" value="${esc(s.w)}" placeholder="${esc(ph?.w||'')}" aria-label="Set ${j+1} weight"></td><td><input inputmode="numeric" id="r-${i}-${j}" data-f="r" data-i="${i}" data-j="${j}" value="${esc(s.r)}" placeholder="${esc(ph?.r||e.lo+'–'+e.hi)}" aria-label="Set ${j+1} reps"></td><td><select id="q-${i}-${j}" data-f="rir" data-i="${i}" data-j="${j}" aria-label="Set ${j+1} reps left in the tank">${['','0','1','2','3','4'].map(v=>`<option value="${v}"${String(s.rir)===v?' selected':''}>${v===''?'–':v==='4'?'4+':v}</option>`).join('')}</select></td><td><button class="ck" data-act="setDone" data-i="${i}" data-j="${j}" aria-pressed="${!!s.d}" aria-label="Set ${j+1} done${rs?', start rest':''}">✓</button></td></tr>`}).join('')}
@@ -716,7 +729,9 @@ document.addEventListener('click',ev=>{
  else if(a==='pickX'){S.pick.open=false;render()}
  else if(a==='pickT'){const id=b.dataset.id,l=S.pick.sel,k=l.indexOf(id);if(k>=0)l.splice(k,1);else l.push(id);b.setAttribute('aria-pressed',k<0);renderPick(true)}
  else if(a==='pickGo'){for(const id of S.pick.sel){const lp=lastPerf(id),n=Math.min(6,Math.max(1,lp?.sets.length||3));A.ex.push({id,sets:Array.from({length:n},()=>({w:'',r:'',rir:''}))})}S.pick={open:false,q:'',g:'',sel:[]};putActive();render()}
- else if(a==='restCyc'){const x=A.ex[i],e=exBy(x.id)||{lo:8},cur=restOf(x.id,e),k=RESTS.indexOf(cur);S.settings.rest={...(S.settings.rest||{}),[x.id]:RESTS[(k+1)%RESTS.length]};putSettings();b.textContent='Rest: '+fmtRest(S.settings.rest[x.id])}
+ else if(a==='restCyc')openRest(i)
+ else if(a==='rpSet'){const t=+b.dataset.s;$('#rpM').value=Math.floor(t/60);$('#rpS').value=t%60;saveRest()}
+ else if(a==='rpSave')saveRest()
  else if(a==='saveRt'){const nm=$('#rtName').value.trim();if(!nm){msg('Name the routine.');return}if(!A.ex.length){msg('Add exercises first.');return}const R=(S.settings.routines||[]).filter(r=>r.name.toLowerCase()!==nm.toLowerCase());R.push({id:'r-'+Date.now(),name:nm,ex:A.ex.map(x=>({id:x.id,sets:Math.max(1,x.sets.length)}))});S.settings.routines=R;putSettings();A.name=nm;putActive();msg('Saved routine "'+nm+'".');render()}
  else if(a==='startRt'){if(A){location.hash='train';msg('Finish or discard the current workout first.');return}const r=(S.settings.routines||[]).find(x=>x.id===b.dataset.id);if(r)newSession(r.ex,{name:r.name,day:null})}
  else if(a==='rmRt')twoStep(b,'rmRt'+b.dataset.id,'Tap again',()=>{S.settings.routines=(S.settings.routines||[]).filter(r=>r.id!==b.dataset.id);putSettings();render()});
